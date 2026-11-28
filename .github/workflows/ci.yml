@@ -12,7 +12,7 @@ permissions:
 # A runner may share its host with other work, so default JOBS stays 1 unless overridden.
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +42,7 @@ jobs:
   # A request to add an adapted engine: each folder of adapted/ that the change touches is built twice, as the
   # native engine and as the module, from the pinned commit. The two are compared, and the checker runs.
   adapted:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,7 +95,7 @@ jobs:
   release-tags:
     needs: [check, adapted]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.server_url != 'https://github.com'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     # one tag job at a time, so two runs that end together do not both tag one folder

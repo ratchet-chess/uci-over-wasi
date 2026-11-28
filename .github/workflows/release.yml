@@ -38,7 +38,7 @@ concurrency:
 jobs:
   build:
     if: github.server_url == 'https://github.com'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
@@ -154,7 +154,7 @@ jobs:
   publish:
     needs: build
     if: github.server_url == 'https://github.com' && inputs.publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     env:

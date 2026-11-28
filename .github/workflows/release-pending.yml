@@ -24,7 +24,7 @@ concurrency:
 jobs:
   dispatch:
     if: github.server_url == 'https://github.com'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: write

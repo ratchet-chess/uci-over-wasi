@@ -72,6 +72,7 @@ tools/adapted.sh check adapted/<folder>                   # both builds, their c
 ## Running tools
 
 - **Handle an engine's code only inside a container,** because it is an untrusted download. Never run its binary on the host.
+- **Check in the Ubuntu release that CI names.** Both remotes run `ubuntu-26.04`, and the local container is built from `<artifacts>/scripts/uci-over-wasi-build-container/`. Move all three together.
 - **`tools/adapted.sh fetch` is the one step with network,** and it runs no downloaded code. A build runs without network.
 - **A CI job builds on one CPU,** because its runner shares a host with other work. `JOBS` is 1 unless a caller sets it.
 - **Add adapted engines to main a few at a time.** CI builds each changed folder twice.
