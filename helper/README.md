@@ -36,6 +36,8 @@ return before it. Each file's header has the rules in full.
    result to what the engine's own UCI loop does for `stop` and `ponderhit`.
 4. **Pass `unbounded` correctly.** It is true for `go infinite`, while pondering, and for a `go` with no limit
    the engine acts on. The helper then ends the search at the end of input, and leaves a bounded one alone.
+   Every `go` gets a `bestmove`: where the engine rejects a bare `go`, read it as `go infinite` under the guard
+   (Carp 3.0.1).
 5. **Replace each busy-wait with the helper's wait.** A finished `go infinite` or ponder search waits there
    for its `stop`.
 6. **Remove every other thread start, or make it inline:** helper threads, a threaded hash clear, timers.
@@ -52,7 +54,7 @@ return before it. Each file's header has the rules in full.
 | C, C++ | wasi-sdk's clang with `--target=wasm32-wasip1`; link the helper's object | Link with `-Wl,--wrap=pthread_create`. Set the stack with `-Wl,-z,stack-size=<bytes>`. `-msimd128` turns on SIMD. |
 | Rust | `cargo build --release --target wasm32-wasip1`; copy `uci_wasi.rs` into the crate as a module | Set the stack with `-Clink-arg=-zstack-size=<bytes>`. `-Ctarget-feature=+simd128` turns on SIMD. |
 | Go | `GOOS=wasip1 GOARCH=wasm go build`; copy `uci_wasi.go` into the tree as a package | Nothing traps a `go` statement the edits missed; such a goroutine never runs. |
-| Zig | `zig build -Dtarget=wasm32-wasi -Dcpu=generic+simd128`; compile the C helper's `uci_wasi.c` into the build and declare its calls `extern` | A single-threaded build refuses `std.Thread.spawn` at compile time. Set the stack with the executable's `stack_size`. |
+| Zig | `zig build -Dtarget=wasm32-wasi -Dcpu=generic+simd128`; compile the C helper's `uci_wasi.c` into the build and declare its calls `extern` | A single-threaded build refuses `std.Thread.spawn` at compile time. Set the stack with the executable's `stack_size`. Build the module stripped: its debug information records the build's folders. |
 
 - **`--wrap=pthread_create`** is for the `wasm32-wasip1` target, where a module starts no thread. It sends
   every thread start to a function in the C helper that prints a message and traps. A thread start the edits missed then fails loudly. Without it, wasi-libc's `pthread_create`
@@ -103,9 +105,12 @@ return before it. Each file's header has the rules in full.
   module then declares `requires=relaxed-simd`, and its node signature must be equal on x86 and on ARM.
 - **No 64-bit atomics.** wasm32 has them only in the threads proposal, which a module without threads does not use.
   Zig refuses a 64-bit atomic there at compile time. Where a value is only compared, a 32-bit one does (pawnocchio 2.0).
+- **An engine with a WebAssembly build of its own.** Keep its single-threaded path, and put WASI's clock and
+  output and the helper where its host imports were (Avalanche 5.0.0).
 - **Sizes have 32 bits.** `size_t`, `long` and Rust's `usize` are 32-bit types in a module. Where a value
-  needs 64 bits, name a 64-bit type. A table that is compiled in with 64-bit entries is one such place, and a
-  `size_t` shifted right by 32 another: the shift is undefined (Halogen 16's hash index).
+  needs 64 bits, name a 64-bit type. A table that is compiled in with 64-bit entries is one such place (Carp
+  3.0.1's reduction table, read as `u64`), and a `size_t` shifted right by 32 another: the shift is undefined
+  (Halogen 16's hash index).
 - **libc++ is built with its ABI version 2.** Its `std::array` and `std::string_view` iterators are classes, not
   pointers as in libstdc++. Where the engine takes them as pointers, name the pointer under the guard.
 - **A Rust mask wider than 16 lanes.** The pinned Rust returns `to_bitmask()` of such a mask with its 16-lane
