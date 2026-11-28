@@ -6,7 +6,7 @@
  *   <id>.meta.json      public EngineMeta provenance built by tools/meta.ts
  *   <id>-LICENSE.txt    upstream copyright/license notice (and GPL text for GPL engines), then the folder's NOTICE if it
  *                       has one, then SIMDe's if the build used it
- *   <id>-source.tar.gz  Corresponding Source archive for GPL/LGPL/AGPL engines
+ *   <id>-source.tar.gz  Corresponding Source archive for GPL/LGPL/AGPL engines, without prebuilt binaries
  *   SHA256SUMS          sha256 digests for all packaged files
  *
  *   bun tools/package.ts adapted/stockfish-10 [--wasm <path>] [--tree <dir>] [--license-file <path>] [--out tmp/dist] [--no-source]
@@ -15,7 +15,20 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adaptationUrl, buildAdaptedMeta, parsePin } from "./meta.ts";
@@ -44,6 +57,31 @@ function findUpstreamLicense(treeDir: string): string | undefined {
     if (hit) return join(treeDir, hit.name);
   }
   return undefined;
+}
+
+const PREBUILT_EXTENSIONS = [".o", ".obj", ".a", ".lib", ".so", ".dll", ".dylib", ".exe"];
+
+/**
+ * A binary that is not source: an object, a library, or an executable by its header (ELF, PE, Mach-O), whether
+ * upstream committed it or the build left it in the tree. A net or other data file has none of these headers.
+ */
+function isPrebuilt(path: string): boolean {
+  if (PREBUILT_EXTENSIONS.some((ext) => path.toLowerCase().endsWith(ext))) return true;
+  if (!lstatSync(path).isFile()) return false;
+  const fd = openSync(path, "r");
+  try {
+    const head = Buffer.alloc(512);
+    const n = readSync(fd, head, 0, head.length, 0);
+    if (n >= 4 && head.readUInt32BE(0) === 0x7f454c46) return true; // ELF
+    if (n >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(head.readUInt32BE(0))) return true; // Mach-O
+    if (n >= 0x40 && head.toString("latin1", 0, 2) === "MZ") {
+      const pe = head.readUInt32LE(0x3c);
+      return pe + 4 <= n && head.toString("latin1", pe, pe + 4) === "PE\0\0";
+    }
+    return false;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function sha256(path: string): string {
@@ -222,7 +260,7 @@ if (withSource) {
       recursive: true,
       filter: (p) => {
         const name = basename(p);
-        return name !== ".git" && name !== "target" && !name.endsWith(".o") && !name.endsWith(".wasm");
+        return name !== ".git" && name !== "target" && !name.endsWith(".wasm") && !isPrebuilt(p);
       },
     });
     cpSync(absFolder, join(stageDir, "adapted", id), { recursive: true });
