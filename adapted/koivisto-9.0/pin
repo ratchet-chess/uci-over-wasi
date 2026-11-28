@@ -1,0 +1,8 @@
+# Koivisto 9.0, by Kim Kahre and Finn Eggers. Its files state the GPL, version 3 or any later version. Its net is
+# KoivistoNetworks' default.net, under the MIT License.
+url=https://github.com/Luecx/Koivisto
+commit=2895237d7a4ff267752fb19852ce9868bdccb753
+license=GPL-3.0-or-later
+module=koivisto.wasm
+compare=bench
+nodes=4380745

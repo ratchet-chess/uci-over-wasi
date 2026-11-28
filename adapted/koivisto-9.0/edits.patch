@@ -1,0 +1,210 @@
+diff --git a/src_files/eval.cpp b/src_files/eval.cpp
+index 3751a15..2246f0b 100644
+--- a/src_files/eval.cpp
++++ b/src_files/eval.cpp
+@@ -23,7 +23,9 @@
+ 
+ #define INCBIN_STYLE INCBIN_STYLE_CAMEL
+ 
++#ifndef __wasi__
+ #include "incbin/incbin.h"
++#endif
+ 
+ // clang-format off
+ alignas(ALIGNMENT) int16_t nn::inputWeights [INPUT_SIZE ][HIDDEN_SIZE ];
+@@ -74,7 +76,14 @@ using avx_register_type_32 = int32x4_t;
+ #define avx_max_epi16(a, b) (vmaxq_s16(a, b))
+ #endif
+ 
++#ifdef __wasi__
++// UCI over WASI: incbin's assembler block has no WebAssembly form, so the net is compiled in by #embed.
++static const unsigned char gEvalData[] = {
++#embed EVALFILE
++};
++#else
+ INCBIN(Eval, EVALFILE);
++#endif
+ 
+ inline int32_t sumRegisterEpi32(avx_register_type_32& reg) {
+     // first summarize in case of avx512 registers into one 256 bit register
+diff --git a/src_files/polyglot.cpp b/src_files/polyglot.cpp
+index ab5ad8e..fb30471 100644
+--- a/src_files/polyglot.cpp
++++ b/src_files/polyglot.cpp
+@@ -43,7 +43,12 @@ static int convert_piece(bb::Piece p) {
+         case bb::BLACK_QUEEN: return 8;
+         case bb::BLACK_KING: return 10;
+     }
++#ifdef __wasi__
++    // UCI over WASI: a module has no exceptions; nothing catches this throw, so it ends the engine either way.
++    std::abort();
++#else
+     throw std::runtime_error("");
++#endif
+ }
+ 
+ static uint64_t get_piece_key(bb::Piece p, bb::Square sq) {
+diff --git a/src_files/search.cpp b/src_files/search.cpp
+index a6afe80..e52c9e2 100644
+--- a/src_files/search.cpp
++++ b/src_files/search.cpp
+@@ -29,11 +29,27 @@
+ #include "syzygy/tbprobe.h"
+ 
+ #include <thread>
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ 
+ using namespace attacks;
+ using namespace bb;
+ using namespace move;
+ 
++#ifdef __wasi__
++// UCI over WASI: the search runs on the UCI thread, so the main thread hears its input every 1024 nodes. A stop ends
++// the search, as the native UCI loop's stop does. A search with no limit the engine acts on is unbounded.
++static void pollInput(TimeManager* tm, const ThreadData* td) {
++    if (td->threadID != 0 || (td->nodes & 1023) != 0)
++        return;
++    const bool unbounded = !tm->depth_limit.enabled && !tm->node_limit.enabled && !tm->move_time_limit.enabled
++                           && !tm->match_time_limit.enabled;
++    if (uci_poll(unbounded) & UCI_STOP)
++        tm->stopSearch();
++}
++#endif
++
+ int  lmrReductions[256][256];
+ 
+ int  RAZOR_MARGIN     = 190;
+@@ -343,6 +359,9 @@ Score Search::pvSearch(Board* b, Score alpha, Score beta, Depth depth, Depth ply
+ 
+     // increment the node counter for the current thread
+     td->nodes++;
++#ifdef __wasi__
++    pollInput(timeManager, td);
++#endif
+ 
+     // force a stop when enough nodes have been searched
+     if (   timeManager->node_limit.enabled
+@@ -967,6 +986,9 @@ Score Search::qSearch(Board* b, Score alpha, Score beta, Depth ply, ThreadData*
+ 
+     // increase the nodes for this thread
+     td->nodes++;
++#ifdef __wasi__
++    pollInput(timeManager, td);
++#endif
+ 
+     // extract information like search data (history tables), zobrist etc
+     SearchData* sd         = &td->searchData;
+diff --git a/src_files/syzygy/stdendian.h b/src_files/syzygy/stdendian.h
+index cb2e9d3..674bc86 100644
+--- a/src_files/syzygy/stdendian.h
++++ b/src_files/syzygy/stdendian.h
+@@ -69,7 +69,8 @@
+ #endif
+ 
+ /* Linux / GLIBC */
+-#if defined(__linux__) || defined(__GLIBC__) || defined(__CYGWIN__)
++/* UCI over WASI: wasi-libc has the same endian.h and byteswap.h. */
++#if defined(__linux__) || defined(__GLIBC__) || defined(__CYGWIN__) || defined(__wasi__)
+ #include <endian.h>
+ #include <byteswap.h>
+ #define __ENDIAN_DEFINED        1
+diff --git a/src_files/transpositiontable.cpp b/src_files/transpositiontable.cpp
+index e3028e5..89a2d38 100644
+--- a/src_files/transpositiontable.cpp
++++ b/src_files/transpositiontable.cpp
+@@ -40,6 +40,10 @@ void TranspositionTable::init(bb::U64 MB) {
+     m_size /= 2;
+     m_mask = m_size - 1;
+ 
++#ifdef __wasi__
++    // UCI over WASI: a module's memory never shrinks, so the old table is freed before the new one is allocated.
++    m_entries.reset();
++#endif
+     m_entries = std::make_unique<Entry[]>(m_size);
+     clear();
+ 
+diff --git a/src_files/uci.cpp b/src_files/uci.cpp
+index 9122ad3..447ce86 100644
+--- a/src_files/uci.cpp
++++ b/src_files/uci.cpp
+@@ -29,6 +29,10 @@
+ #include <iostream>
+ #include <thread>
+ #include <string>
++#ifdef __wasi__
++#include <algorithm>
++#include "uci_wasi.h"
++#endif
+ #include <vector>
+ 
+ using namespace bb;
+@@ -105,9 +109,16 @@ void uci::mainloop(int argc, char* argv[]) {
+         }
+     }
+     
++#ifdef __wasi__
++    // UCI over WASI: the helper owns stdin, so a line that waits during a search reaches the poll.
++    for (const char* next; (next = uci_getline()) != nullptr;) {
++        uci::processCommand(next);
++    }
++#else
+     while (std::getline(std::cin, line)) {
+         uci::processCommand(line);
+     }
++#endif
+ }
+ 
+ /**
+@@ -118,8 +129,15 @@ void uci::mainloop(int argc, char* argv[]) {
+ void uci::uci() {
+     std::cout << "id name Koivisto " << MAJOR_VERSION << "." << MINOR_VERSION << std::endl;
+     std::cout << "id author K. Kahre, F. Eggers" << std::endl;
++#ifdef __wasi__
++    // UCI over WASI: the largest table a module's 32-bit memory can hold beside the engine; a module without threads
++    // searches on one.
++    std::cout << "option name Hash type spin default 16 min 1 max 1024" << std::endl;
++    std::cout << "option name Threads type spin default 1 min 1 max 1" << std::endl;
++#else
+     std::cout << "option name Hash type spin default 16 min 1 max " << maxTTSize() << std::endl;
+     std::cout << "option name Threads type spin default 1 min 1 max " << MAX_THREADS << std::endl;
++#endif
+     std::cout << "option name OwnBook type check default false" << std::endl;
+     std::cout << "option name BookPath type string" << std::endl;
+     std::cout << "option name SyzygyPath type string default" << std::endl;
+@@ -315,7 +333,12 @@ void uci::stop() {
+  */
+ void uci::set_option(const std::string& name, const std::string& value) {
+     if (name == "Hash") {
++#ifdef __wasi__
++        // UCI over WASI: a module's memory holds at most 1024 MB of table.
++        searchObject.setHashSize(std::clamp(stoi(value), 1, 1024));
++#else
+         searchObject.setHashSize(stoi(value));
++#endif
+     } else if (name == "SyzygyPath") {
+         if (value.empty())
+             return;
+@@ -332,6 +355,10 @@ void uci::set_option(const std::string& name, const std::string& value) {
+         searchObject.useTableBase(TB_LARGEST > 0);
+     } else if (name == "Threads") {
+         int count           = stoi(value);
++#ifdef __wasi__
++        // UCI over WASI: a module without threads searches on one.
++        count = 1;
++#endif
+         searchObject.setThreads(count);
+     } else if (name == "OwnBook") {
+         polyglot::book.enabled = (value == "true");
+@@ -574,5 +601,10 @@ void uci::go(const std::vector<std::string>& split, const std::string& str) {
+         // don't do anything since we don't support it
+     }
+     // start the search
++#ifdef __wasi__
++    // UCI over WASI: a module starts no thread, so the search runs here, on the UCI thread.
++    searchAndPrint(&timeManager);
++#else
+     searchThread = std::thread(searchAndPrint, &timeManager);
++#endif
+ }
