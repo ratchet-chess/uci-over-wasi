@@ -1,0 +1,95 @@
+{
+  "name": "Laser",
+  "version": "1.7",
+  "date": "2019-02-06",
+  "year": 2019,
+  "originalAuthors": [
+    "Jeffrey An",
+    "Michael An"
+  ],
+  "originalLanguage": "C++",
+  "upstreamTag": "v1.7",
+  "cpwPage": "Laser",
+  "blurb": "Laser 1.7 is the February 2019 release of Jeffrey An and Michael An's GPL-licensed C++11 UCI chess engine, first released in 2015. It pairs magic bitboards, aspiration-window PVS with mate distance pruning, reverse futility pruning, razoring, null-move pruning, internal iterative deepening, futility, move-count, history and SEE pruning, singular and check extensions and late-move reductions with killer, history, capture, counter-move and follow-up histories, and a hand-crafted tapered evaluation of mobility, king safety, space, outposts and imbalance, tuned with a variation of Texel's tuning method. Adapted to UCI over WASI with its search on the poll helper in place of its search thread.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; node counts equal the native build's with its -msse3 -mpopcnt on x86-64. No Syzygy tablebases; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic bitboards for sliding attacks, with magics found at start from a fixed seed."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS & Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening PVS with aspiration windows that narrow with depth."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Static null-move pruning at low depths, scaled by whether the eval is improving."
+    },
+    {
+      "key": "Razoring",
+      "label": "Razoring",
+      "group": "Search",
+      "implementation": "A quiescence search decides shallow nodes far below alpha."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null-move pruning, reduced more when further ahead, and never twice in a row."
+    },
+    {
+      "key": "Internal_Iterative_Deepening",
+      "label": "Internal Iterative Deepening",
+      "group": "Search",
+      "implementation": "A reduced search finds a move to try first where the hash table has none."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Futility & Move Count Pruning",
+      "group": "Search",
+      "implementation": "Futility, late-move, low-history and SEE pruning of moves at low depths."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "The hash move is extended when a lowered-window search of the others fails low."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table-driven reductions of quiet moves, adjusted by killers, histories, cut and PV nodes, and improving."
+    },
+    {
+      "key": "History_Heuristic#Continuation_History",
+      "label": "Histories",
+      "group": "Ordering",
+      "implementation": "Killer moves, butterfly, capture, counter-move and follow-up histories."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Two slots per node, with age, bounds and static evaluations."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Mobility, king safety, space, outposts, pawn structure and material imbalance, tapered by phase."
+    },
+    {
+      "key": "Texel's_Tuning_Method",
+      "label": "Texel's Tuning",
+      "group": "Evaluation",
+      "implementation": "Weights tuned with reinforcement learning, coordinate descent and a variation of Texel's method."
+    }
+  ]
+}
