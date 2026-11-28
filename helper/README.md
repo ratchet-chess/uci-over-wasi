@@ -70,7 +70,10 @@ return before it. Each file's header has the rules in full.
 - **C++ exceptions.** Build with `-fno-exceptions` where the engine throws nothing. A throw that nothing catches
   ends the engine either way: put `std::abort()` in its place under the guard (Koivisto 9.0). Where it catches what
   it throws, build with `-fwasm-exceptions` and link `-lunwind`; the module then declares
-  `requires=exception-handling` (Topple 0.8.1).
+  `requires=exception-handling` (Topple 0.8.1). Do the same where it throws in too many places to replace. Add
+  `-flto`: the sysroot's prebuilt libraries for exceptions use `try_table`, the code clang emits uses the legacy
+  form, and a runtime refuses a module with both. With `-flto` the link takes the sysroot's bitcode libc++, built
+  in the module's form.
 - **Code that only g++ accepts.** clang finds some comparisons ambiguous among C++20's rewritten operators, where
   g++ takes a member. Add the exact overload under the guard (Clover 9.1).
 - **No common symbols.** A wasm object has none, so `-fcommon` does not merge a global that a header defines. Under
@@ -112,7 +115,8 @@ return before it. Each file's header has the rules in full.
 - **Sizes have 32 bits.** `size_t`, `long` and Rust's `usize` are 32-bit types in a module. Where a value
   needs 64 bits, name a 64-bit type. A table that is compiled in with 64-bit entries is one such place (Carp
   3.0.1's reduction table, read as `u64`), and a `size_t` shifted right by 32 another: the shift is undefined
-  (Halogen 16's hash index).
+  (Halogen 16's hash index). A field packed above bit 31 of a `usize` is a third, and only the node counts show it:
+  the module searches more nodes for the same moves (Rustic Alpha 3.0.0's move sort score, from bit 24).
 - **An out-of-bounds read the engine never uses can crash both builds.** GCC and clang take such a read as
   impossible and miscompile its loop. Stop the loop before the read under the guard, where the result is the same,
   and build natively with `-fno-aggressive-loop-optimizations` (Glaurung 2.2). A sanitizer build finds the read.
