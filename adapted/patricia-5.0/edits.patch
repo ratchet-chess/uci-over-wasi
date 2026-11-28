@@ -1,0 +1,179 @@
+diff --git a/engine/src/fathom/src/stdendian.h b/engine/src/fathom/src/stdendian.h
+index 847db07..fefba44 100644
+--- a/engine/src/fathom/src/stdendian.h
++++ b/engine/src/fathom/src/stdendian.h
+@@ -69,7 +69,8 @@
+ #endif
+ 
+ /* Linux / GLIBC */
+-#if defined(__linux__) || defined(__GLIBC__) || defined(__CYGWIN__)
++/* UCI over WASI: wasi-libc has the same endian.h and byteswap.h. */
++#if defined(__linux__) || defined(__GLIBC__) || defined(__CYGWIN__) || defined(__wasi__)
+ #include <endian.h>
+ #include <byteswap.h>
+ #define __ENDIAN_DEFINED        1
+diff --git a/engine/src/fathom/src/tbprobe.c b/engine/src/fathom/src/tbprobe.c
+index aba80b6..58ffb4b 100644
+--- a/engine/src/fathom/src/tbprobe.c
++++ b/engine/src/fathom/src/tbprobe.c
+@@ -361,7 +361,8 @@ static void *map_file(FD fd, map_t *mapping)
+     perror("mmap");
+     return NULL;
+   }
+-#ifdef POSIX_MADV_RANDOM
++/* UCI over WASI: wasi-libc declares posix_madvise but has none. */
++#if defined(POSIX_MADV_RANDOM) && !defined(__wasi__)
+   /* Advise the kernel that we are likely to access this data
+      region randomly, so prefetch is not helpful. See
+      https://github.com/official-stockfish/Stockfish/pull/1829 */
+diff --git a/engine/src/nnue.h b/engine/src/nnue.h
+index 2ecfbec..0e9ade7 100644
+--- a/engine/src/nnue.h
++++ b/engine/src/nnue.h
+@@ -13,8 +13,10 @@
+ #undef _MSC_VER
+ #endif
+ 
++#ifndef __wasi__
+ #define INCBIN_PREFIX g_
+ #include "incbin.h"
++#endif
+ 
+ #ifdef W_MSVC
+ #pragma pop_macro("_MSC_VER")
+@@ -44,9 +46,23 @@ struct alignas(64) NNUE_Params {
+   int16_t output_bias;
+ };
+ 
++#ifdef __wasi__
++// UCI over WASI: incbin's assembler block has no WebAssembly form, so the nets are compiled in by #embed, aligned as
++// incbin aligned them for the 64-byte struct they are read as.
++alignas(64) static const unsigned char g_nnueData[] = {
++#embed "nets/firefly.nnue"
++};
++alignas(64) static const unsigned char g_nnue2Data[] = {
++#embed "nets/rw3.nnue"
++};
++alignas(64) static const unsigned char g_nnue3Data[] = {
++#embed "nets/allie.nnue"
++};
++#else
+ INCBIN(nnue, "nets/firefly.nnue");
+ INCBIN(nnue2, "nets/rw3.nnue");
+ INCBIN(nnue3, "nets/allie.nnue");
++#endif
+ 
+ const NNUE_Params &g_nnue = *reinterpret_cast<const NNUE_Params *>(g_nnueData);
+ const NNUE_Params &g_nnue2 =
+diff --git a/engine/src/search.h b/engine/src/search.h
+index b3e1dd0..26f5387 100644
+--- a/engine/src/search.h
++++ b/engine/src/search.h
+@@ -40,6 +40,10 @@ TbResult probe_tb(Position &pos) {
+     pos.color == Colors::White);
+ }
+ 
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
++
+ bool out_of_time(ThreadInfo &thread_info) {
+   if (thread_data.stop || thread_info.datagen_stop) {
+     return true;
+@@ -66,6 +70,17 @@ bool out_of_time(ThreadInfo &thread_info) {
+   thread_info.time_checks++;
+   if (thread_info.time_checks == 1024) {
+     thread_info.time_checks = 0;
++#ifdef __wasi__
++    // UCI over WASI: the search runs on the UCI thread, so it hears its input here, at its time check. A stop ends
++    // the search as the native UCI loop's stop does. A search with no time, depth or node limit is unbounded, as
++    // go infinite is: its time is the loop's INT32_MAX.
++    const bool unbounded = thread_info.max_time >= INT32_MAX / 3 && thread_info.max_iter_depth == MaxSearchDepth &&
++                           thread_info.max_nodes_searched == UINT64_MAX / 2;
++    if (uci_poll(unbounded) & UCI_STOP) {
++      thread_data.stop = true;
++      return true;
++    }
++#endif
+     if (time_elapsed(thread_info.start_time) > thread_info.max_time) {
+       thread_data.stop = true;
+       return true;
+diff --git a/engine/src/uci.h b/engine/src/uci.h
+index 0dc9901..8a96592 100644
+--- a/engine/src/uci.h
++++ b/engine/src/uci.h
+@@ -12,6 +12,16 @@ void run_thread(Position &position, ThreadInfo &thread_info, std::thread &s) {
+ 
+   // This wrapper function allows the user to call the "stop" command to stop
+   // the search immediately.
++#ifdef __wasi__
++  // UCI over WASI: a module starts no thread, so the search runs here, on the UCI thread, and hears its input at its
++  // time check.
++  if (thread_info.is_human) {
++    search_human(position, thread_info);
++  } else {
++    search_position(position, thread_info, TT);
++  }
++  return;
++#endif
+   if (thread_info.is_human) {
+     s = std::thread(search_human, std::ref(position), std::ref(thread_info));
+   }
+@@ -173,7 +183,13 @@ void uci(ThreadInfo &thread_info, Position &position) {
+ 
+   std::thread s;
+ 
++#ifdef __wasi__
++  // UCI over WASI: the helper owns stdin, so a line that waits during a search reaches the poll.
++  for (const char *line; (line = uci_getline()) != nullptr;) {
++    input = line;
++#else
+   while (getline(std::cin, input)) {
++#endif
+ 
+     std::istringstream input_stream(input);
+ 
+@@ -206,8 +222,15 @@ void uci(ThreadInfo &thread_info, Position &position) {
+     else if (command == "uci") {
+       printf("id name Patricia 5.0\n"
+              "id author Adam Kulju\n"
++#ifdef __wasi__
++             // UCI over WASI: the largest table a module's 32-bit memory can hold beside the engine; a module
++             // without threads searches on one.
++             "option name Hash type spin default 32 min 1 max 1024\n"
++             "option name Threads type spin default 1 min 1 max 1\n"
++#else
+              "option name Hash type spin default 32 min 1 max 131072\n"
+              "option name Threads type spin default 1 min 1 max 1024\n"
++#endif
+              "option name SyzygyPath type string default null\n"
+              "option name MultiPV type spin default 1 min 1 max 255\n"
+              "option name UCI_LimitStrength type check default false\n"
+@@ -279,6 +302,10 @@ void uci(ThreadInfo &thread_info, Position &position) {
+       }
+ 
+       else if (name == "Threads") {
++#ifdef __wasi__
++        // UCI over WASI: a module without threads searches on one.
++        value = 1;
++#endif
+ 
+         thread_data.terminate = true;
+ 
+diff --git a/engine/src/utils.h b/engine/src/utils.h
+index f28f80e..e5fa4f6 100644
+--- a/engine/src/utils.h
++++ b/engine/src/utils.h
+@@ -136,6 +136,12 @@ int32_t score_from_tt(int32_t score, int32_t ply) {
+ }
+ 
+ void resize_TT(int size) {
++#ifdef __wasi__
++  // UCI over WASI: a module's memory never shrinks, so the old table is freed before the new one is allocated, and
++  // its 32-bit memory holds at most 1024 MB of table.
++  std::vector<TTBucket>().swap(TT);
++  size = std::clamp(size, 1, 1024);
++#endif
+   TT_size = static_cast<uint64_t>(size) * 1024 * 1024 / sizeof(TTBucket);
+   TT.resize(TT_size);
+   std::memset(&TT[0], 0, TT_size * sizeof(TT[0]));

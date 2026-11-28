@@ -1,0 +1,7 @@
+# Patricia 5.0, by Adam Kulju. Its LICENSE is the MIT License.
+url=https://github.com/Adam-Kulju/Patricia
+commit=fff43612c6dcb824fc805cdd08c3db4c328a3627
+license=MIT
+module=patricia.wasm
+compare=bench
+nodes=3296690

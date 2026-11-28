@@ -1,0 +1,98 @@
+{
+  "date": "2025-07-31",
+  "year": 2025,
+  "originalAuthors": [
+    "Adam Kulju"
+  ],
+  "originalLanguage": "C++",
+  "originalLicenseNote": "Engine source under MIT; embeds the networks firefly.nnue, rw3.nnue and allie.nnue from its own repository (MIT), trained on 2.4 billion positions of the author's engine Willow's data. Compiles in Fathom (MIT).",
+  "upstreamTag": "5",
+  "blurb": "Patricia 5 is the July 2025 release of Adam Kulju's MIT-licensed C++ UCI chess engine, built to play aggressively by the measure of Stefan Pohl's EAS tool: a draw score that keeps the side ahead in material away from draws, bonuses for sacrificed material and for standing better than material suggests, and a sacrifice net. Its search is principal variation search with aspiration windows, null-move, reverse futility, late-move, futility and SEE pruning, singular extensions with multi-cut, late move reductions and pawn and non-pawn correction histories, over magic-bitboard move generation, with three embedded 768x2-768-1 NNUEs for the middlegame, the endgame and positions after a sacrifice. Adapted to UCI over WASI with the poll helper in its search thread's place, its portable net code vectorized to WebAssembly SIMD.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; the engine's portable path, which clang vectorizes to WebAssembly SIMD, with node counts equal to the native x86-64-v3 build's (its AVX2 and scalar paths search the same nodes); no Syzygy tablebases; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic-bitboard slider attacks from magic numbers compiled into the engine."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS",
+      "group": "Search",
+      "implementation": "Principal variation search with iterative deepening."
+    },
+    {
+      "key": "Aspiration_Windows",
+      "label": "Aspiration Windows",
+      "group": "Search",
+      "implementation": "A window around the last score that widens when the score falls outside it."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null-move pruning with a depth- and eval-based reduction."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Prunes a node whose static eval is far above beta at shallow depth."
+    },
+    {
+      "key": "Internal_Iterative_Reductions",
+      "label": "Internal Iterative Reductions",
+      "group": "Search",
+      "implementation": "One ply less in a PV node with no hash move."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "Singular extensions of the hash move by up to three plies, and a negative extension at cut nodes."
+    },
+    {
+      "key": "Multi-Cut",
+      "label": "Multi-Cut",
+      "group": "Search",
+      "implementation": "A cutoff when the singular search shows a second move beating beta."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Logarithmic reductions, smaller for captures, adjusted by history."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Late-Move, Futility & SEE Pruning",
+      "group": "Search",
+      "implementation": "Late-move pruning by move count, futility pruning of quiet moves, and SEE pruning of losing moves."
+    },
+    {
+      "key": "History_Heuristic#Continuation_History",
+      "label": "Histories & Correction",
+      "group": "Ordering",
+      "implementation": "Quiet, continuation and capture histories with a killer move, plus pawn and non-pawn correction histories of the static eval."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Buckets of entries with age, bounds and static evals."
+    },
+    {
+      "key": "NNUE",
+      "label": "NNUE",
+      "group": "Evaluation",
+      "implementation": "Three embedded 768x2-768-1 integer nets with SCReLU, for the middlegame, the endgame and positions after a sacrifice."
+    },
+    {
+      "key": "Draw_Evaluation",
+      "label": "Contempt & Aggression",
+      "group": "Evaluation",
+      "implementation": "A draw scored against the side ahead in material, and bonuses for material sacrificed, for the side to move at the root only."
+    }
+  ]
+}
