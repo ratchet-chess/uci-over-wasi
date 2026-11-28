@@ -58,7 +58,7 @@ return before it. Each file's header has the rules in full.
 |---|---|---|
 | C, C++ | wasi-sdk's clang with `--target=wasm32-wasip1`; link the helper's object | Link with `-Wl,--wrap=pthread_create`. Set the stack with `-Wl,-z,stack-size=<bytes>`. `-msimd128` turns on SIMD. |
 | Rust | `cargo build --release --target wasm32-wasip1`; copy `uci_wasi.rs` into the crate as a module | Set the stack with `-Clink-arg=-zstack-size=<bytes>`. `-Ctarget-feature=+simd128` turns on SIMD. |
-| Go | `GOOS=wasip1 GOARCH=wasm go build`; copy `uci_wasi.go` into the tree as a package | Nothing traps a `go` statement the edits missed; such a goroutine never runs. |
+| Go | `GOOS=wasip1 GOARCH=wasm go build`; copy `uci_wasi.go` into the tree as a package | Nothing traps a `go` statement the edits missed; such a goroutine never runs. A context's timer runs only when a goroutine yields: call `runtime.Gosched()` at the search's periodic check (Combusken 2.0.0). |
 | Zig | `zig build -Dtarget=wasm32-wasi -Dcpu=generic+simd128`; compile the C helper's `uci_wasi.c` into the build and declare its calls `extern` | A single-threaded build refuses `std.Thread.spawn` at compile time. Set the stack with the executable's `stack_size`. Build the module stripped: its debug information records the build's folders. |
 
 - **`--wrap=pthread_create`** is for the `wasm32-wasip1` target, where a module starts no thread. It sends
@@ -85,6 +85,11 @@ return before it. Each file's header has the rules in full.
   the guard, declare it `extern` in the header and define it in one file (Xiphos 0.6).
 - **A dependency the engine's build downloads,** such as CMake's `FetchContent`. Its `fetch.sh` gets it at the
   pinned commit, into the tree where the build puts it, so the edits can patch it (Topple 0.8.1).
+- **A Go module without `go.sum`.** Its `fetch.sh` writes the two hashes that `go mod download -json` checked
+  against the checksum database. It sets `-modcacherw`, so a later fetch can remove the cache (Combusken 2.0.0).
+- **A call with another signature traps.** C lets a call pass arguments to a function declared without
+  parameters, and wasm-ld makes such a call a trap, with the warning `function signature mismatch`. Under the
+  guard, call the function as it is defined (Ethereal 12.75).
 - **Memory never shrinks.** Free the old hash table before allocating its replacement. In Go, also
   run the collector first.
 - **A net compiled in through incbin.** incbin's assembler block has no WebAssembly form. Use C23 `#embed`
@@ -130,6 +135,9 @@ return before it. Each file's header has the rules in full.
 - **libc++'s `stringbuf` ignores `pubsetbuf`.** An engine that reads its compiled-in net through
   `istringstream::rdbuf()->pubsetbuf` reads nothing in a module. Under the guard, build the stream from a copy of
   the array (Sentinel 2.0).
+- **libc++ includes less through other headers than libstdc++.** An engine that calls `calloc` or names `uint64_t`
+  without its header compiles with libstdc++ alone. Include the header first in both builds, as `-include cstdlib`
+  (Laser 1.7), and leave the source as it is.
 - **A Rust mask wider than 16 lanes.** The pinned Rust returns `to_bitmask()` of such a mask with its 16-lane
   groups in reverse order in WebAssembly SIMD. Build the bitmask from 16-lane masks (Cinder 0.6.1). A perft
   against the native build finds the wrong move generation it causes.
@@ -197,5 +205,5 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
   dependency, and keys seeded by the clock differ from run to run: that gate gives both builds keys from a fixed
   seed and a generator of their own (Xiphos 0.6). A race in the native build's threads, which a module has none of,
   takes a gate too: the gate makes the native build wait for its search thread (Topple 0.8.1). So do a native
-  Threads default of the machine's cores (Glaurung 2.2), and a native input that loses lines a buffered reader took
-  ahead (Blunder 8.5.5).
+  Threads default of the machine's cores (Glaurung 2.2), a native input that loses lines a buffered reader took
+  ahead (Blunder 8.5.5), and a reported node count that races the next depth's search (Combusken 2.0.0).
