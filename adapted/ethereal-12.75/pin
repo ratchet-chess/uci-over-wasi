@@ -1,0 +1,7 @@
+# Ethereal 12.75, by Andrew Grant, with Alayan and Laldon. Its files state the GPL, version 3 or any later version.
+url=https://github.com/AndyGrant/Ethereal
+commit=b55ed96881f163940569145fbcc4e222d7272338
+license=GPL-3.0-or-later
+module=ethereal.wasm
+compare=bench
+nodes=4137039

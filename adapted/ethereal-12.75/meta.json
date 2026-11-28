@@ -1,0 +1,102 @@
+{
+  "name": "Ethereal",
+  "version": "12.75",
+  "date": "2020-10-09",
+  "year": 2020,
+  "originalAuthors": [
+    "Andrew Grant",
+    "Alayan",
+    "Laldon"
+  ],
+  "originalLanguage": "C",
+  "upstreamTag": "v12.75",
+  "cpwPage": "Ethereal",
+  "blurb": "Ethereal 12.75 is the October 2020 release of Andrew Grant's GPL-licensed C UCI chess engine, first released in 2016, and the last free version before its commercial NNUE line. It pairs magic bitboards, aspiration-window PVS, reverse futility, null-move and ProbCut pruning, late-move, futility, history and SEE pruning, singular extensions with MultiCut and table-driven late-move reductions with killer, counter-move and continuation histories, and a hand-crafted tapered evaluation that adds a small float network over pawns and kings and an endgame network for rook and pawn endings. Adapted to UCI over WASI with its search on the poll helper in place of its search thread.",
+  "fidelityNotes": "Single-threaded wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; its setjmp abort built on WebAssembly exception handling, which the module declares. Node counts equal the native popcnt build's; its float networks compute without contracted multiply-adds in both builds. No Syzygy tablebases; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic bitboards for sliding attacks, with an optional BMI2 PEXT build natively."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS & Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening PVS with aspiration windows from depth 5."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Beta pruning: a static eval above beta by a depth-dependent margin returns."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null-move pruning, skipped where the transposition table suggests it would fail."
+    },
+    {
+      "key": "ProbCut",
+      "label": "ProbCut",
+      "group": "Search",
+      "implementation": "Captures that hold a raised beta at a reduced depth cut the node."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Quiet Move Pruning",
+      "group": "Search",
+      "implementation": "Futility, late-move, counter-move and follow-up-move pruning of quiet moves."
+    },
+    {
+      "key": "Static_Exchange_Evaluation",
+      "label": "SEE Pruning",
+      "group": "Search",
+      "implementation": "Moves losing material by a depth-scaled SEE margin are pruned."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "Singular extensions from the transposition table move, with MultiCut."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table-driven reductions for quiet and noisy moves, adjusted for PV, improving, killers and counters."
+    },
+    {
+      "key": "History_Heuristic#Continuation_History",
+      "label": "Histories",
+      "group": "Ordering",
+      "implementation": "Butterfly, counter-move and follow-up histories, with killer and counter moves."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Buckets with age, bounds and static evaluations."
+    },
+    {
+      "key": "Pawn_Hash_Table",
+      "label": "Pawn-King Table",
+      "group": "Tables",
+      "implementation": "A per-thread cache of pawn and king structure terms and passed pawns."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Hand-crafted terms for mobility, passed pawns, threats, king safety and complexity, tapered by phase."
+    },
+    {
+      "key": "Neural_Networks",
+      "label": "Pawn-King Network",
+      "group": "Evaluation",
+      "implementation": "A small float network over pawns and kings added to the evaluation, and one for rook and pawn endings."
+    }
+  ]
+}
