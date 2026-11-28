@@ -1,0 +1,250 @@
+diff --git a/build.zig b/build.zig
+index 3ae60da..d24f9d4 100644
+--- a/build.zig
++++ b/build.zig
+@@ -69,7 +69,9 @@ const Native = struct {
+             .strip = native.strip,
+         });
+         native.configuration.add_to(module);
+-        native.pyrrhic.add_to(module);
++        // UCI over WASI: a WASI module probes no tablebases, as the engine's own wasm build probes none, so the C
++        // prober is not compiled for it
++        if (native.target.result.os.tag != .wasi) native.pyrrhic.add_to(module);
+         return module;
+     }
+ };
+@@ -116,6 +118,12 @@ pub fn build(b: *std.Build) void {
+         .root_module = native.create_module(b, "src/main.zig"),
+     });
+ 
++    // UCI over WASI: the C poll helper, compiled into a WASI module, and the native search thread's stack
++    if (b.option([]const u8, "uci_wasi_c", "the C poll helper's uci_wasi.c, for a WASI module")) |helper| {
++        exe.root_module.addCSourceFile(.{ .file = .{ .cwd_relative = helper }, .flags = &.{"-O2"}, .language = .c });
++        exe.stack_size = 64 * 1024 * 1024;
++    }
++
+     b.installArtifact(exe);
+ 
+     const run_cmd = b.addRunArtifact(exe);
+diff --git a/src/engine/interface.zig b/src/engine/interface.zig
+index 8179e6e..f4f1998 100644
+--- a/src/engine/interface.zig
++++ b/src/engine/interface.zig
+@@ -91,6 +91,13 @@ pub const UciInterface = struct {
+         try stdout.flush();
+ 
+         if (!try self.run_commands(startup_commands, stdout)) return;
++        if (comptime platform.is_wasi) {
++            // UCI over WASI: the helper owns stdin, so a line that waits during a search reaches the poll
++            while (platform.wasi_getline()) |line| {
++                if (!try self.run_commands(&.{line}, stdout)) break;
++            }
++            return;
++        }
+         while (true) {
+             const line = stdin.takeDelimiterInclusive('\n') catch |e| switch (e) {
+                 error.EndOfStream, error.StreamTooLong => break,
+@@ -243,6 +250,11 @@ pub const UciInterface = struct {
+         s.search_move_count = cmd.search_move_count;
+         @memcpy(s.search_moves[0..cmd.search_move_count], cmd.search_moves[0..cmd.search_move_count]);
+         @atomicStore(bool, &s.shared.pondering, cmd.ponder, .release);
++        // UCI over WASI: the search hears its input through the poll, which needs to know whether it is unbounded
++        if (comptime platform.is_wasi) {
++            platform.wasi_unbounded = cmd.infinite or
++                (!budget.managed and cmd.depth == null and cmd.nodes == null and cmd.mate == null);
++        }
+ 
+         const instant_single_reply = budget.managed and !cmd.ponder and !cmd.infinite;
+         numa.init();
+diff --git a/src/engine/search.zig b/src/engine/search.zig
+index 8ef971e..3061ced 100644
+--- a/src/engine/search.zig
++++ b/src/engine/search.zig
+@@ -482,6 +482,18 @@ pub const Searcher = struct {
+ 
+     inline fn stop_requested(self: *Searcher) bool {
+         if (@atomicLoad(bool, &self.shared.stop, .monotonic)) return true;
++        if (comptime platform.is_wasi) {
++            // UCI over WASI: the search runs on the UCI thread, so it hears its input here, where the freestanding
++            // build asks its host. A stop or a quit ends the search, as the UCI loop's stop does; a ponderhit ends
++            // the pondering, as the loop's ponderhit does.
++            const heard = platform.wasi_poll(platform.wasi_unbounded or @atomicLoad(bool, &self.shared.pondering, .acquire));
++            if (heard & platform.UCI_PONDERHIT != 0) self.ponderhit();
++            if (heard & platform.UCI_STOP != 0) {
++                @atomicStore(bool, &self.shared.stop, true, .monotonic);
++                return true;
++            }
++            return false;
++        }
+         if (platform.host_stop_requested()) {
+             @atomicStore(bool, &self.shared.stop, true, .monotonic);
+             return true;
+@@ -943,6 +955,16 @@ pub const Searcher = struct {
+     }
+ 
+     fn wait_for_release(self: *Searcher) void {
++        if (comptime platform.is_wasi) {
++            // UCI over WASI: a finished go infinite or ponder search waits for its stop in the helper's wait, which
++            // blocks, where the native search sleeps between its checks
++            while (!@atomicLoad(bool, &self.shared.stop, .monotonic) and (self.infinite or self.is_pondering())) {
++                const heard = platform.wasi_wait();
++                if (heard & platform.UCI_PONDERHIT != 0) self.ponderhit();
++                if (heard & platform.UCI_STOP != 0) @atomicStore(bool, &self.shared.stop, true, .monotonic);
++            }
++            return;
++        }
+         while (!self.stop_requested() and (self.infinite or self.is_pondering())) {
+             platform.sleep_ms(1);
+         }
+diff --git a/src/engine/tt.zig b/src/engine/tt.zig
+index cac761b..1be5619 100644
+--- a/src/engine/tt.zig
++++ b/src/engine/tt.zig
+@@ -7,7 +7,8 @@ const numa = @import("numa.zig");
+ 
+ pub const MB: usize = 1 << 20;
+ const LARGEST_HASH_MB_BELOW_2_GIB: usize = 2 * 1024 - 1;
+-pub const MAX_HASH_MB: usize = if (@bitSizeOf(usize) <= 32) LARGEST_HASH_MB_BELOW_2_GIB else 1048576;
++// UCI over WASI: a module's 32-bit memory holds at most 1024 MB of table beside the engine
++pub const MAX_HASH_MB: usize = if (platform.is_wasi) 1024 else if (@bitSizeOf(usize) <= 32) LARGEST_HASH_MB_BELOW_2_GIB else 1048576;
+ pub const DEFAULT_HASH_MB: usize = 16;
+ 
+ comptime {
+@@ -105,6 +106,8 @@ pub const TranspositionTable = struct {
+             return;
+         }
+         const requested_size: usize = @intCast(@max(1, @min(bytes / @sizeOf(Item), std.math.maxInt(usize))));
++        // UCI over WASI: a module's memory never shrinks, so the old table is freed before the new one is allocated
++        if (comptime platform.is_wasi) self.deinit();
+ 
+         const new_data = large_memory.alloc_populated(i128, requested_size, "hash", self.parallelism(), self.placement()) catch return;
+ 
+diff --git a/src/main.zig b/src/main.zig
+index e2a4c1a..0a59e3d 100644
+--- a/src/main.zig
++++ b/src/main.zig
+@@ -101,7 +101,11 @@ pub fn main(init: std.process.Init) anyerror!void {
+             return;
+         }
+         if (std.mem.eql(u8, tool, "datagen")) {
+-            return run_datagen(args[2..]);
++            // UCI over WASI: datagen runs on threads, which a module does not start
++            if (comptime platform.is_wasi) {
++                std.debug.print("datagen: not in a WASI module\n", .{});
++                std.process.exit(2);
++            } else return run_datagen(args[2..]);
+         }
+ 
+         if (std.mem.startsWith(u8, tool, "nnue-")) {
+@@ -111,9 +115,15 @@ pub fn main(init: std.process.Init) anyerror!void {
+         }
+ 
+         if (std.mem.eql(u8, tool, "tbfilter")) {
+-            const code = tbfilter.run(args[2..]);
+-            if (code != 0) std.process.exit(code);
+-            return;
++            // UCI over WASI: tbfilter probes tablebases on threads, which a module has neither of
++            if (comptime platform.is_wasi) {
++                std.debug.print("tbfilter: not in a WASI module\n", .{});
++                std.process.exit(2);
++            } else {
++                const code = tbfilter.run(args[2..]);
++                if (code != 0) std.process.exit(code);
++                return;
++            }
+         }
+         if (std.mem.eql(u8, tool, "netscale")) {
+             var buffer: [512]u8 = undefined;
+diff --git a/src/platform.zig b/src/platform.zig
+index 93360f9..ba5dc9b 100644
+--- a/src/platform.zig
++++ b/src/platform.zig
+@@ -4,6 +4,11 @@ const std = @import("std");
+ const builtin = @import("builtin");
+ 
+ pub const is_wasm = builtin.target.cpu.arch.isWasm();
++// UCI over WASI: a WASI command module has the operating system's clock, stdin and stdout, and the C poll helper in
++// place of the freestanding build's host imports. It keeps the rest of the wasm build: one thread, the wasm
++// allocator, no tablebases.
++pub const is_wasi = builtin.os.tag == .wasi;
++const is_freestanding_wasm = is_wasm and !is_wasi;
+ pub const is_linux = builtin.target.os.tag == .linux and !is_wasm;
+ pub const has_threads = !builtin.single_threaded;
+ 
+@@ -14,24 +19,54 @@ pub const allocator: std.mem.Allocator = if (is_wasm) std.heap.wasm_allocator el
+ pub const large_memory = @import("platform/large_memory.zig");
+ pub const affinity = @import("platform/affinity.zig");
+ 
+-const host = if (is_wasm) struct {
++const host = if (is_freestanding_wasm) struct {
+     extern "env" fn avalanche_write(ptr: [*]const u8, len: usize) void;
+     extern "env" fn avalanche_now_ms() f64;
+     extern "env" fn avalanche_stop_requested() bool;
+     extern "env" fn avalanche_ponderhit_requested() bool;
+ } else struct {};
+ 
++// UCI over WASI: the C poll helper's calls, which the build compiles into the module
++const uci_wasi = if (is_wasi) struct {
++    extern fn uci_getline() ?[*:0]const u8;
++    extern fn uci_poll(unbounded: c_int) c_int;
++    extern fn uci_wait() c_int;
++} else struct {};
++
++// UCI over WASI: what the helper's poll and wait heard, as bits
++pub const UCI_STOP: c_int = 1;
++pub const UCI_PONDERHIT: c_int = 4;
++
++/// UCI over WASI: whether the running search has no limit the engine acts on, go infinite or a go with none; a
++/// ponder search is unbounded until its ponderhit as well. Set by the UCI loop before a search.
++pub var wasi_unbounded: bool = false;
++
++/// UCI over WASI: the next line, through the helper, which owns stdin; null at the end of input
++pub fn wasi_getline() ?[]const u8 {
++    return std.mem.span(uci_wasi.uci_getline() orelse return null);
++}
++
++/// UCI over WASI: handles the input that waits now, without waiting
++pub fn wasi_poll(unbounded: bool) c_int {
++    return uci_wasi.uci_poll(@intFromBool(unbounded));
++}
++
++/// UCI over WASI: waits for input or its end, then handles it as a poll of an unbounded search does
++pub fn wasi_wait() c_int {
++    return uci_wasi.uci_wait();
++}
++
+ pub fn now_ns() i96 {
+-    if (is_wasm) return @intFromFloat(host.avalanche_now_ms() * std.time.ns_per_ms);
++    if (is_freestanding_wasm) return @intFromFloat(host.avalanche_now_ms() * std.time.ns_per_ms);
+     return std.Io.Clock.awake.now(io).nanoseconds;
+ }
+ 
+ pub inline fn host_stop_requested() bool {
+-    return is_wasm and host.avalanche_stop_requested();
++    return is_freestanding_wasm and host.avalanche_stop_requested();
+ }
+ 
+ pub inline fn host_ponderhit_requested() bool {
+-    return is_wasm and host.avalanche_ponderhit_requested();
++    return is_freestanding_wasm and host.avalanche_ponderhit_requested();
+ }
+ 
+ pub fn sleep_ms(ms: i64) void {
+@@ -39,7 +74,7 @@ pub fn sleep_ms(ms: i64) void {
+     io.sleep(std.Io.Duration.fromMilliseconds(ms), .awake) catch {};
+ }
+ 
+-pub const Stdout = if (is_wasm) HostStdout else FileStdout;
++pub const Stdout = if (is_freestanding_wasm) HostStdout else FileStdout;
+ 
+ const FileStdout = struct {
+     file_writer: std.Io.File.Writer,
+@@ -85,7 +120,7 @@ const HostStdout = struct {
+ };
+ 
+ pub fn print(comptime fmt: []const u8, args: anytype) void {
+-    if (!is_wasm) return std.debug.print(fmt, args);
++    if (!is_freestanding_wasm) return std.debug.print(fmt, args);
+     var buf: [1024]u8 = undefined;
+     var out = Stdout.init(&buf);
+     const w = out.writer();
