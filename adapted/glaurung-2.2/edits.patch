@@ -1,0 +1,155 @@
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -1243,7 +1243,13 @@
+         SafetyTable[i] = Value((int)(100 * a * (i - b)));
+     }
+ 
++#ifdef __wasi__
++    // UCI over WASI: the last step read SafetyTable[100], past its end, and clang takes such a read as impossible
++    // and miscompiles the loop into a crash. That step's inner loop runs no iteration, so the table is the same.
++    for(i = 0; i < 99; i++)
++#else
+     for(i = 0; i < 100; i++)
++#endif
+       if(SafetyTable[i+1] - SafetyTable[i] > maxSlope) {
+         for(j = i + 1; j < 100; j++)
+           SafetyTable[j] = SafetyTable[j-1] + Value(maxSlope);
+--- a/src/misc.cpp
++++ b/src/misc.cpp
+@@ -92,7 +92,12 @@
+ 
+ #if !defined(_MSC_VER)
+ 
+-#  if defined(_SC_NPROCESSORS_ONLN)
++#  if defined(__wasi__)
++// UCI over WASI: a module has one thread, so the Threads default is 1
++int cpu_count() {
++  return 1;
++}
++#  elif defined(_SC_NPROCESSORS_ONLN)
+ int cpu_count() {
+   return Min(sysconf(_SC_NPROCESSORS_ONLN), 8);
+ }
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -39,6 +39,9 @@
+ #include "thread.h"
+ #include "tt.h"
+ #include "ucioption.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ 
+ 
+ ////
+@@ -511,6 +514,10 @@
+   }
+ 
+   // Launch the helper threads:
++#ifdef __wasi__
++  // UCI over WASI: a module starts no thread, and Threads is 1, so the search never splits
++  return;
++#endif
+   for(i = 1; i < THREAD_MAX; i++) {
+ #if !defined(_MSC_VER)
+     pthread_create(pthread, NULL, init_thread, (void*)(&i));
+@@ -2028,6 +2035,26 @@
+     t = current_search_time();
+ 
+     //  Poll for input
++#ifdef __wasi__
++    // UCI over WASI: the helper reads the input that waits and answers isready. A stop or a quit ends the search
++    // and a ponderhit ends the pondering, as the native lines do. Only a stop ends a ponder or go infinite search;
++    // a depth, node or movetime limit sets InfiniteSearch too, and leaves the search bounded.
++    (void)data;
++    {
++      int heard = uci_poll(PonderSearch || (InfiniteSearch && !MaxDepth && !MaxNodes && !ExactMaxTime));
++      if(heard & UCI_QUIT) {
++        AbortSearch = true;
++        PonderSearch = false;
++        Quit = true;
++      }
++      else if(heard & UCI_STOP) {
++        AbortSearch = true;
++        PonderSearch = false;
++      }
++      if(heard & UCI_PONDERHIT)
++        ponderhit();
++    }
++#else
+     data = Bioskey();
+     if(data) {
+       char input[256];
+@@ -2045,6 +2072,7 @@
+       else if(strncmp(input, "ponderhit", 9) == 0)
+         ponderhit();
+     }
++#endif
+     
+     // Print search information
+     if(t < 1000)
+@@ -2128,6 +2156,21 @@
+   // after which the bestmove and pondermove will be printed (in id_loop()).
+   
+   void wait_for_stop_or_ponderhit() {
++#ifdef __wasi__
++    // UCI over WASI: the helper waits for the input; a quit, or the end of input, quits as the native line does
++    while(true) {
++      int heard = uci_wait();
++      if(heard & UCI_QUIT) {
++        OpeningBook.close();
++        stop_threads();
++        quit_eval();
++        exit(0);
++      }
++      if(heard & (UCI_STOP | UCI_PONDERHIT))
++        break;
++    }
++    return;
++#endif
+     std::string command;
+ 
+     while(true) {
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -34,6 +34,9 @@
+ #include "search.h"
+ #include "uci.h"
+ #include "ucioption.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ 
+ 
+ ////
+@@ -175,7 +178,13 @@
+ 
+   void wait_for_command() {
+     std::string command;
++#ifdef __wasi__
++    // UCI over WASI: the helper owns stdin; the end of input is a quit, as natively
++    const char *line = uci_getline();
++    command = line ? line : "quit";
++#else
+     if(!std::getline(std::cin, command)) command = "quit";
++#endif
+     handle_command(command);
+   }
+ 
+--- a/src/ucioption.cpp
++++ b/src/ucioption.cpp
+@@ -114,8 +114,14 @@
+     { "Randomness", "0", "0", SPIN, 0, 10, {""} },
+     { "Minimum Split Depth", "4", "4", SPIN, 4, 7, {""} },
+     { "Maximum Number of Threads per Split Point", "5", "5", SPIN, 4, 8, {""} },
++#ifdef __wasi__
++    // UCI over WASI: a module has one thread, and a 32-bit address space
++    { "Threads", "1", "1", SPIN, 1, 1, {""} },
++    { "Hash", "32", "32", SPIN, 4, 1024, {""} },
++#else
+     { "Threads", "1", "1", SPIN, 1, 8, {""} },
+     { "Hash", "32", "32", SPIN, 4, 4096, {""} },
++#endif
+     { "Clear Hash", "false", "false", BUTTON, 0, 0, {""} },
+     { "Ponder", "true", "true", CHECK, 0, 0, {""} },
+     { "OwnBook", "true", "true", CHECK, 0, 0, {""} },
