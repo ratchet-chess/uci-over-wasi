@@ -1,0 +1,7 @@
+# Carp 3.0.1, by Andrea Sgobbi. Its LICENSE is the GPL version 3, and its crates name GPL-3.0, with no later version.
+url=https://github.com/dede1751/carp
+commit=2f092e0d68bd4dbafae3a1353b2643b1e6bd77dc
+license=GPL-3.0-only
+module=carp.wasm
+compare=bench
+nodes=8416299
