@@ -54,6 +54,10 @@ export interface ProbeHint {
 export interface EngineMeta {
   kind: "adapted";
   buildBasis: "adapted-from-code";
+  /** the engine's name as its authors write it, without the version: "Black Marlin", "pawnocchio" */
+  name: string;
+  /** the upstream version the folder adapts, as its authors write it: "9.0", "III" */
+  version: string;
   date: string;
   year: number;
   originalAuthors: string[];
@@ -81,6 +85,8 @@ export interface PinFields {
 }
 
 interface SidecarMeta {
+  name: string;
+  version: string;
   date: string;
   year: number;
   originalAuthors: string[];
@@ -101,6 +107,8 @@ const isNonEmptyStr = (x: unknown): x is string => typeof x === "string" && x.tr
 const GROUPS = new Set(["Board", "Search", "Ordering", "Evaluation", "Tables"]);
 const RESULT_KINDS = new Set(["tournament", "match", "rating"]);
 const SIDECAR_KEYS = new Set([
+  "name",
+  "version",
   "date",
   "year",
   "originalAuthors",
@@ -184,6 +192,8 @@ function parseSidecar(path: string): SidecarMeta {
   for (const key of Object.keys(raw)) {
     if (!SIDECAR_KEYS.has(key)) throw new Error(`${path}: unknown field "${key}"`);
   }
+  if (!isNonEmptyStr(raw.name)) throw new Error(`${path}: missing name`);
+  if (!isNonEmptyStr(raw.version)) throw new Error(`${path}: missing version`);
   if (typeof raw.date !== "string" || !/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(raw.date)) {
     throw new Error(`${path}: missing or invalid date`);
   }
@@ -358,6 +368,8 @@ export function buildAdaptedMeta(
   const meta: EngineMeta = {
     kind: "adapted",
     buildBasis: "adapted-from-code",
+    name: sidecar.name,
+    version: sidecar.version,
     date: sidecar.date,
     year: sidecar.year,
     originalAuthors: sidecar.originalAuthors,

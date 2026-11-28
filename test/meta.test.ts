@@ -27,6 +27,8 @@ const VALID_PIN = [
 
 function validMeta(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    name: "Engine",
+    version: "1.0",
     date: "2024-06-01",
     year: 2024,
     originalAuthors: ["Author"],
@@ -71,8 +73,13 @@ describe("buildAdaptedMeta", () => {
       writeFileSync(join(dir, "meta.json"), JSON.stringify(validMeta()));
       const { meta } = buildAdaptedMeta(dir, dir);
       assert.equal(meta.kind, "adapted");
+      assert.equal(meta.name, "Engine");
+      assert.equal(meta.version, "1.0");
       assert.equal(meta.fidelity?.status, "exact");
       assert.match(meta.fidelity?.headline ?? "", /123,456/);
+
+      writeFileSync(join(dir, "meta.json"), JSON.stringify(validMeta({ name: "" })));
+      assert.throws(() => buildAdaptedMeta(dir, dir), /missing name/);
 
       writeFileSync(join(dir, "meta.json"), JSON.stringify(validMeta({ extra: 1 })));
       assert.throws(() => buildAdaptedMeta(dir, dir), /unknown field/);
