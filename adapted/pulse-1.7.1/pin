@@ -1,0 +1,8 @@
+# Pulse 1.7.1, by Phokham Nonava: its C++ edition. Its LICENSE is the MIT License.
+url=https://github.com/fluxroot/pulse
+commit=739f160a40d95dcfbef9b04b3caae4888a560976
+license=MIT
+module=pulse.wasm
+# It has no bench.
+compare=positions
+go="depth 6"

@@ -1,0 +1,77 @@
+{
+  "name": "Pulse",
+  "version": "1.7.1",
+  "date": "2019-11-14",
+  "year": 2019,
+  "originalAuthors": [
+    "Phokham Nonava"
+  ],
+  "originalLanguage": "C++",
+  "originalLicenseNote": "MIT. The repo holds a Java and a C++ edition of the same engine; this is the C++ edition, the only one with a WASI path. CCRL does not say which edition its rating was played with.",
+  "upstreamTag": "1.7.1",
+  "cpwPage": "Pulse",
+  "blurb": "Pulse 1.7.1 is the November 2019 release of Phokham Nonava's MIT-licensed didactic engine, written in Java and C++ with the same features in each and kept small so that its code reads clearly. It pairs a 0x88 board with bitboard piece lists and a pseudo-legal move generator with an alpha-beta search under iterative deepening, root moves reordered by each iteration's scores, MVV-LVA ordering, a quiescence search, draw detection, and an evaluation of material and mobility. Adapted to UCI over WASI from its C++ edition, with its search and timer threads run on the UCI thread and the C poll helper.",
+  "fidelityNotes": "Single-threaded wasm32-wasip1 build of the C++ edition on the C poll helper: the search runs inside the engine's go, the helper is polled every 1024 nodes, and the deadline of its timer thread is read there; the end of input is a quit, where std::cin throws. It is built on wasm exception handling, because the engine throws on input it cannot parse. Its timer ends a clock search at the end of an iteration, natively and here. The native timer never ends a movetime search, which runs until a stop; under the guard, a movetime search ends at its deadline, the one edit beyond how the search hears its input. It has no bench, so it is compared over a position file at depth 6.",
+  "features": [
+    {
+      "key": "0x88",
+      "label": "0x88",
+      "group": "Board",
+      "implementation": "A 0x88 board."
+    },
+    {
+      "key": "Piece-Lists",
+      "label": "Piece Lists",
+      "group": "Board",
+      "implementation": "The pieces of each type and color kept in bitboards, as piece lists."
+    },
+    {
+      "key": "Pseudo-Legal_Move",
+      "label": "Pseudo-Legal Moves",
+      "group": "Board",
+      "implementation": "Pseudo-legal move generation, with a move that leaves the king in check skipped in the search."
+    },
+    {
+      "key": "Alpha-Beta",
+      "label": "Alpha-Beta",
+      "group": "Search",
+      "implementation": "Negamax alpha-beta search."
+    },
+    {
+      "key": "Iterative_Deepening",
+      "label": "Iterative Deepening",
+      "group": "Search",
+      "implementation": "Iterative deepening, with the root moves sorted by the last iteration's scores."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures from the stand-pat score, and all evasions when in check."
+    },
+    {
+      "key": "MVV-LVA",
+      "label": "MVV-LVA",
+      "group": "Ordering",
+      "implementation": "Moves sorted by MVV-LVA as they are generated."
+    },
+    {
+      "key": "Repetitions",
+      "label": "Draw Detection",
+      "group": "Search",
+      "implementation": "Repetitions, the fifty-move rule and insufficient material scored as draws."
+    },
+    {
+      "key": "Material",
+      "label": "Material",
+      "group": "Evaluation",
+      "implementation": "Material balance from fixed piece values."
+    },
+    {
+      "key": "Mobility",
+      "label": "Mobility",
+      "group": "Evaluation",
+      "implementation": "The difference in pseudo-legal moves, weighted."
+    }
+  ]
+}
