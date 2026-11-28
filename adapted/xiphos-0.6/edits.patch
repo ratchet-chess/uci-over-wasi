@@ -1,0 +1,293 @@
+diff --git a/src/bitboard.h b/src/bitboard.h
+index 9a51422..7b10bda 100644
+--- a/src/bitboard.h
++++ b/src/bitboard.h
+@@ -65,7 +65,8 @@ extern uint64_t _b_piece_area[P_LIMIT][BOARD_SIZE],
+ 
+ static inline int _bsf(uint64_t b)
+ {
+-#ifdef _NOPOPCNT
++#if defined(_NOPOPCNT) || defined(__wasi__)
++  // UCI over WASI: the wasm target has no x86 assembly; the builtin is wasm's own count of trailing zeros
+   return __builtin_ctzll(b);
+ #else
+   uint64_t r;
+@@ -76,7 +77,10 @@ static inline int _bsf(uint64_t b)
+ 
+ static inline int _popcnt(uint64_t b)
+ {
+-#if defined(_NOPOPCNT)
++#if defined(__wasi__)
++  // UCI over WASI: the wasm target has no x86 assembly; the builtin is wasm's own population count
++  return __builtin_popcountll(b);
++#elif defined(_NOPOPCNT)
+   extern uint8_t popcnt_lookup[];
+   return popcnt_lookup[b & 0xffff] +
+          popcnt_lookup[(b >> 16) & 0xffff] +
+diff --git a/src/hash.c b/src/hash.c
+index 76aa391..01c1ef2 100644
+--- a/src/hash.c
++++ b/src/hash.c
+@@ -36,6 +36,11 @@ struct {
+   uint32_t iter;
+ } hash_store;
+ 
++#ifdef __wasi__
++// UCI over WASI: the one definition of the variable that hash.h declares
++__typeof__(shared_z_keys) shared_z_keys;
++#endif
++
+ uint64_t rand64()
+ {
+   int i;
+diff --git a/src/hash.h b/src/hash.h
+index 0120d0a..7251b72 100644
+--- a/src/hash.h
++++ b/src/hash.h
+@@ -35,6 +35,10 @@ enum {
+   Z_KEYS_MAX_INDEX,
+ };
+ 
++#ifdef __wasi__
++// UCI over WASI: a wasm object has no common symbols, so this header declares the variable, and hash.c defines it
++extern
++#endif
+ struct {
+   uint64_t positions[SQ_LIMIT][Z_KEYS_MAX_INDEX];
+   uint64_t c_flags[C_FLAG_MAX];
+diff --git a/src/position.h b/src/position.h
+index 1da625c..7505015 100644
+--- a/src/position.h
++++ b/src/position.h
+@@ -19,7 +19,7 @@
+ #ifndef POSITION_H
+ #define POSITION_H
+ 
+-#ifndef _NOPOPCNT
++#if !defined(_NOPOPCNT) && !defined(__wasi__)
+   #include <xmmintrin.h>
+ #endif
+ #include "bitboard.h"
+@@ -64,7 +64,8 @@ void reevaluate_position(position_t *);
+ 
+ static inline void position_cpy(position_t *dest, position_t *src)
+ {
+-#ifdef _NOPOPCNT
++#if defined(_NOPOPCNT) || defined(__wasi__)
++  // UCI over WASI: the wasm target has no x86 vector types, so the position is copied as the portable build does
+   *dest = *src;
+ #else
+   register __m128 x0, x1, x2, x3, x4, x5, *s, *d;
+diff --git a/src/search.c b/src/search.c
+index 96abb6a..486317b 100644
+--- a/src/search.c
++++ b/src/search.c
+@@ -27,6 +27,13 @@
+ #include "move_list.h"
+ #include "position.h"
+ #include "search.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++
++// UCI over WASI: the one definition of the variables that search.h declares
++__typeof__(search_status) search_status;
++__typeof__(search_settings) search_settings;
++#endif
+ #include "tablebases.h"
+ #include "uci.h"
+ #include "fathom/tbprobe.h"
+@@ -40,6 +47,39 @@
+ #define LMR_DEPTH                     3
+ #define SE_DEPTH                      8
+ #define MIN_DEPTH_TO_REACH            4
++
++#ifdef __wasi__
++// UCI over WASI: the search runs on the UCI thread, so it hears its input here, every 1024 calls of pvs, and applies
++// the time limit that the native search thread's 2 ms loop applied. A stop and a ponderhit do what the native UCI
++// loop's do; only go infinite and pondering are unbounded, because a bare go gets a short time limit.
++static void wasi_check_input()
++{
++  static unsigned calls;
++  int heard;
++
++  if ((++ calls & 1023) != 0) return;
++
++  heard = uci_poll(search_status.go.infinite || search_status.go.ponder);
++  if (heard & UCI_STOP)
++  {
++    search_status.done = 1;
++    search_status.go.infinite = 0;
++    search_status.go.ponder = 0;
++  }
++  if (heard & UCI_PONDERHIT)
++  {
++    search_status.go.ponder = 0;
++    if (search_status.search_finished)
++      search_status.done = 1;
++  }
++
++  if (!search_status.go.infinite &&
++      !search_status.go.ponder &&
++      time_in_ms() - search_status.time_in_ms >= search_status.max_time &&
++      search_status.depth >= MIN_DEPTH_TO_REACH)
++    search_status.done = 1;
++}
++#endif
+ #define START_ASPIRATION_DEPTH        4
+ 
+ #define RAZOR_MARGIN                  200
+@@ -214,6 +254,9 @@ int pvs(search_data_t *sd, int root_node, int pv_node, int alpha, int beta,
+   pos = sd->pos;
+   if (ply >= MAX_PLY) return eval(pos);
+ 
++#ifdef __wasi__
++  wasi_check_input();
++#endif
+   if (search_status.done) return 0;
+   if (!root_node && draw(sd)) return 0;
+ 
+@@ -757,6 +800,29 @@ void *search()
+     }
+   }
+ 
++#ifdef __wasi__
++  // UCI over WASI: a module starts no thread, so its one search thread's search runs here, and a finished go
++  // infinite or ponder search waits for its stop or ponderhit
++  (void) threads;
++  search_thread((void *) &search_settings.threads_search_data[0]);
++  while (!search_status.done)
++  {
++    int heard = uci_wait();
++    if (heard & UCI_STOP)
++    {
++      search_status.done = 1;
++      search_status.go.infinite = 0;
++      search_status.go.ponder = 0;
++    }
++    if (heard & UCI_PONDERHIT)
++    {
++      search_status.go.ponder = 0;
++      search_status.done = 1;
++    }
++  }
++  print_best_move(sd);
++  return NULL;
++#endif
+   // launch search threads
+   for (t = 0; t < search_settings.max_threads; t ++)
+     pthread_create(&threads[t], NULL, search_thread, (void *) &search_settings.threads_search_data[t]);
+diff --git a/src/search.h b/src/search.h
+index ddd70ba..c8ec294 100644
+--- a/src/search.h
++++ b/src/search.h
+@@ -40,6 +40,10 @@ typedef struct {
+   uint64_t hash_keys[MAX_GAME_PLY];
+ } search_data_t;
+ 
++#ifdef __wasi__
++// UCI over WASI: a wasm object has no common symbols, so this header declares the variable, and search.c defines it
++extern
++#endif
+ struct {
+   int max_depth, done, search_finished, score, depth, tm_steps;
+   uint64_t time_in_ms, max_time, target_time[TM_STEPS];
+@@ -48,6 +52,10 @@ struct {
+   } go;
+ } search_status;
+ 
++#ifdef __wasi__
++// UCI over WASI: a wasm object has no common symbols, so this header declares the variable, and search.c defines it
++extern
++#endif
+ struct {
+   int max_threads, ponder_mode, tb_probe_depth;
+   search_data_t *sd, *threads_search_data;
+diff --git a/src/uci.c b/src/uci.c
+index 67d640f..52ef81d 100644
+--- a/src/uci.c
++++ b/src/uci.c
+@@ -27,6 +27,13 @@
+ #include "position.h"
+ #include "search.h"
+ #include "fathom/tbprobe.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++
++// UCI over WASI: a module has one thread, and allocates its hash table in a 32-bit memory
++#define WASI_MAX_THREADS            1
++#define WASI_MAX_HASH_SIZE_IN_MB    1024
++#endif
+ 
+ #define CMD_UCI                     "uci\n"
+ #define CMD_GO                      "go"
+@@ -350,6 +357,9 @@ void set_hash_size(int hash_size_in_mb)
+ 
+   if (hash_size_in_mb < 1)
+     return;
++#ifdef __wasi__
++  hash_size_in_mb = _min(hash_size_in_mb, WASI_MAX_HASH_SIZE_IN_MB);
++#endif
+ 
+   allocated_memory = init_hash(hash_size_in_mb);
+   reset_hash_key(search_settings.sd);
+@@ -358,6 +368,9 @@ void set_hash_size(int hash_size_in_mb)
+ 
+ void set_max_threads(int thread_cnt)
+ {
++#ifdef __wasi__
++  thread_cnt = _min(thread_cnt, WASI_MAX_THREADS);
++#endif
+   search_settings.max_threads = _max(_min(thread_cnt, MAX_THREADS), 1);
+   search_settings.threads_search_data =
+     (search_data_t *) realloc(
+@@ -412,11 +425,22 @@ void uci()
+ 
+   while(1)
+   {
++#ifdef __wasi__
++    // UCI over WASI: the helper owns stdin, and its line has no line feed, which the commands below expect. The
++    // end of input ends the loop.
++    {
++      const char *line = uci_getline();
++      if (line == NULL)
++        break;
++      snprintf(input_buf, READ_BUFFER_SIZE, "%s\n", line);
++    }
++#else
+     if (fgets(input_buf, READ_BUFFER_SIZE, stdin) == NULL)
+     {
+       sleep_ms(2);
+       continue;
+     }
++#endif
+ 
+     buf = input_buf;
+ 
+@@ -424,8 +448,13 @@ void uci()
+     {
+       _p("id name %s %s\n", VERSION, ARCH);
+       _p("id author %s\n", AUTHOR);
++#ifdef __wasi__
++      _p("option name Hash type spin default %d min 1 max %d\n", DEFAULT_HASH_SIZE_IN_MB, WASI_MAX_HASH_SIZE_IN_MB);
++      _p("option name Threads type spin default 1 min 1 max %d\n", WASI_MAX_THREADS);
++#else
+       _p("option name Hash type spin default %d min 1 max 32768\n", DEFAULT_HASH_SIZE_IN_MB);
+       _p("option name Threads type spin default 1 min 1 max %d\n", MAX_THREADS);
++#endif
+       _p("option name Ponder type check default false\n");
+       _p("option name SyzygyPath type string default <empty>\n");
+       _p("option name SyzygyProbeDepth type spin default 1 min 1 max %d\n", MAX_DEPTH);
+@@ -509,8 +538,13 @@ void uci()
+         pthread_join(main_search_thread, NULL);
+ 
+       parse_go_cmd(buf);
++#ifdef __wasi__
++      // UCI over WASI: the search runs on the UCI thread, and hears its input through the helper's poll
++      search();
++#else
+       pthread_create(&main_search_thread, NULL, search, NULL);
+       searching = 1;
++#endif
+     }
+   }
+ }

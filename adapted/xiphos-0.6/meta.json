@@ -1,0 +1,104 @@
+{
+  "date": "2019-11-07",
+  "year": 2019,
+  "originalAuthors": [
+    "Milos Tatarevic"
+  ],
+  "originalLanguage": "C",
+  "upstreamTag": "v0.6",
+  "cpwPage": "Xiphos",
+  "blurb": "Xiphos 0.6 is the November 2019 release of Milos Tatarevic's GPL-licensed C UCI chess engine, first released in 2018 and inspired by Garry Kasparov's book Deep Thinking. It pairs magic bitboards, aspiration-window PVS, razoring, static-eval futility pruning, null-move pruning, ProbCut, singular extensions, late-move pruning and table-driven late-move reductions, with killer, counter-move and counter-move-history ordering, and a hand-crafted tapered evaluation with a pawn hash table, mobility and king-zone attacks. Adapted to UCI over WASI with its search on the poll helper in place of its search and timer threads.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; its x86 assembly for bit scans and population counts replaced by the compiler's builtins. It seeds its hash keys from the clock as the native engine does, so it is compared with the native build over a position file with fixed keys in both. No Syzygy tablebases; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic bitboards for sliding attacks, with an optional BMI2 PEXT build natively."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS & Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening PVS with aspiration windows from depth 4."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null move with a reduction that grows with depth and with the eval's margin over beta."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Static Futility Pruning",
+      "group": "Search",
+      "implementation": "Returns the static eval at depth 6 and below when it beats beta by 80 per ply."
+    },
+    {
+      "key": "Razoring",
+      "label": "Razoring",
+      "group": "Search",
+      "implementation": "At depth 3 and below, a quiescence search decides nodes whose eval is far below alpha."
+    },
+    {
+      "key": "ProbCut",
+      "label": "ProbCut",
+      "group": "Search",
+      "implementation": "From depth 5, captures that pass SEE are tried against a raised beta, first in quiescence."
+    },
+    {
+      "key": "Internal_Iterative_Deepening",
+      "label": "Internal Iterative Deepening",
+      "group": "Search",
+      "implementation": "PV nodes from depth 5 with no hash move search two plies shallower to find one."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "From depth 8, the hash move is extended when a reduced search without it fails low."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table reductions for quiet moves, adjusted for improving, PV nodes and history."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Late-Move & SEE Pruning",
+      "group": "Search",
+      "implementation": "Late-move pruning by depth and improving, counter-move-history pruning, and SEE pruning of quiets and bad captures."
+    },
+    {
+      "key": "History_Heuristic#CMHist",
+      "label": "Counter-Move Histories",
+      "group": "Ordering",
+      "implementation": "Histories of the move against the previous two moves, used in ordering, pruning, extension and reductions."
+    },
+    {
+      "key": "Countermove_Heuristic",
+      "label": "Killers & Countermoves",
+      "group": "Ordering",
+      "implementation": "Two killer moves per ply and a counter move per piece and square."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Middlegame and endgame scores blended by material phase."
+    },
+    {
+      "key": "Pawn_Hash_Table",
+      "label": "Pawn Hash Table",
+      "group": "Evaluation",
+      "implementation": "Connected, doubled, isolated and passed pawn terms cached by pawn structure."
+    },
+    {
+      "key": "King_Safety#Attacking_King_Zone",
+      "label": "King Safety",
+      "group": "Evaluation",
+      "implementation": "Piece and pawn attacks on the king zone, summed and scaled."
+    }
+  ]
+}
