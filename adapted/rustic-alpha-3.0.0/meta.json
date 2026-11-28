@@ -1,0 +1,76 @@
+{
+  "name": "Rustic Alpha",
+  "version": "3.0.0",
+  "date": "2021-06-18",
+  "year": 2021,
+  "originalAuthors": [
+    "Marcel Vanthoor"
+  ],
+  "originalLanguage": "Rust",
+  "upstreamTag": "alpha-3.0.0",
+  "cpwPage": "Rustic",
+  "blurb": "Rustic Alpha 3.0.0 is the June 2021 release of Marcel Vanthoor's didactic GPL-3.0 Rust engine, written alongside an online book on chess programming and moved from GitHub to Codeberg since. It pairs fancy magic bitboards and Zobrist hashing with an alpha-beta principal variation search, a check extension, a quiescence search, a transposition table of four-entry buckets, ordering by the table's move, MVV-LVA and two killer moves, and an evaluation of material and piece-square tables kept as moves are made. Adapted to UCI over WASI with its search, input and output threads run on the UCI thread and the Rust poll helper.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the Rust poll helper: the search runs inside the engine's go, its input check polls the helper every 2048 nodes, and its info lines are printed from the engine's report channel as it searches; the end of input is a quit, where the native input thread reads empty lines forever. A move's data is a u64 in the module, because its sort score is stored from bit 24 and usize has 32 bits there. It has no bench, so it is compared over a position file at depth 7. Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Fancy magic bitboards for sliding attacks, with the magic numbers compiled in."
+    },
+    {
+      "key": "Zobrist_Hashing",
+      "label": "Zobrist Hashing",
+      "group": "Board",
+      "implementation": "Position keys from a ChaCha generator with a fixed seed, so they are the same on every platform."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS",
+      "group": "Search",
+      "implementation": "Alpha-beta principal variation search with iterative deepening."
+    },
+    {
+      "key": "Check_Extensions",
+      "label": "Check Extension",
+      "group": "Search",
+      "implementation": "A position in check is searched one ply deeper, before the quiescence search is entered."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures ordered by MVV-LVA, searched from the stand-pat score."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Buckets of four entries, indexed by the key's upper half and verified by its lower half, sized by the Hash option."
+    },
+    {
+      "key": "MVV-LVA",
+      "label": "MVV-LVA",
+      "group": "Ordering",
+      "implementation": "The table's move first, then captures by MVV-LVA."
+    },
+    {
+      "key": "Killer_Heuristic",
+      "label": "Killer Moves",
+      "group": "Ordering",
+      "implementation": "Two killer moves per ply, after the captures."
+    },
+    {
+      "key": "Repetitions",
+      "label": "Draw Detection",
+      "group": "Search",
+      "implementation": "Repetitions, the fifty-move rule and insufficient material scored as draws."
+    },
+    {
+      "key": "Piece-Square_Tables",
+      "label": "Piece-Square Tables",
+      "group": "Evaluation",
+      "implementation": "Material and middlegame piece-square tables, updated as moves are made, with a king-to-the-edge table once a side has only its king."
+    }
+  ]
+}
