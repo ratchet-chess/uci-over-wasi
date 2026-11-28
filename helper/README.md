@@ -8,7 +8,7 @@ license can link it.
 
 | the engine | what the adapted engine needs |
 |---|---|
-| reads its input from inside its search, through `select`, `poll` or `ioctl(FIONREAD)` | no helper: wasi-libc builds all three on `poll_oneoff`. Its own code must then meet the end-of-input and `isready` rules, and pass the check. |
+| reads its input from inside its search, through `select`, `poll` or `ioctl(FIONREAD)` | no helper: wasi-libc builds all three on `poll_oneoff`. Its own code must then meet the end-of-input and `isready` rules, and pass the check; one that drops an `isready` read during a search takes the helper (Glaurung 2.2). |
 | has an input thread and a stop flag | the helper, so the module runs on every host; or no helper, and the module requires threads (§ Keeping threads) |
 | runs its search in a goroutine | the helper: Go has no threads in a module, and with no preemption the search runs only while the UCI loop is blocked |
 | reads nothing during a search | no helper, and the deaf profile (§ A deaf engine) |
@@ -111,6 +111,9 @@ return before it. Each file's header has the rules in full.
   needs 64 bits, name a 64-bit type. A table that is compiled in with 64-bit entries is one such place (Carp
   3.0.1's reduction table, read as `u64`), and a `size_t` shifted right by 32 another: the shift is undefined
   (Halogen 16's hash index).
+- **An out-of-bounds read the engine never uses can crash both builds.** GCC and clang take such a read as
+  impossible and miscompile its loop. Stop the loop before the read under the guard, where the result is the same,
+  and build natively with `-fno-aggressive-loop-optimizations` (Glaurung 2.2). A sanitizer build finds the read.
 - **libc++ is built with its ABI version 2.** Its `std::array` and `std::string_view` iterators are classes, not
   pointers as in libstdc++. Where the engine takes them as pointers, name the pointer under the guard.
 - **A Rust mask wider than 16 lanes.** The pinned Rust returns `to_bitmask()` of such a mask with its 16-lane
@@ -176,4 +179,6 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
   The shipped module keeps the engine's own code. Hash keys from the C library's `rand()` are another such
   dependency, and keys seeded by the clock differ from run to run: that gate gives both builds keys from a fixed
   seed and a generator of their own (Xiphos 0.6). A race in the native build's threads, which a module has none of,
-  takes a gate too: the gate makes the native build wait for its search thread (Topple 0.8.1).
+  takes a gate too: the gate makes the native build wait for its search thread (Topple 0.8.1). So do a native
+  Threads default of the machine's cores (Glaurung 2.2), and a native input that loses lines a buffered reader took
+  ahead (Blunder 8.5.5).

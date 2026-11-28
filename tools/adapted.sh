@@ -16,7 +16,7 @@
 #                    positions: both builds give the same moves and node counts over positions.txt, each position
 #                    in a fresh process, searched by `go`, the go command's arguments (tools/positions.ts)
 #   gate             a patch in this folder, for an engine whose comparison depends on something besides its search:
-#                    its standard library, its clock, or a race in the native build's threads. The native build and
+#                    its standard library, its clock, or the native build's threads or input. The native build and
 #                    a second module are then built with it, and compare=positions compares those two. The module
 #                    that is checked and kept has the edits alone.
 #
