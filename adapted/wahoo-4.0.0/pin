@@ -1,0 +1,7 @@
+# Wahoo 4.0.0, by Andrew Hockman. Its LICENSE is the MIT License.
+url=https://github.com/spamdrew128/Wahoo
+commit=abfe9383f353a10dcde9080fc7407aea84664184
+license=MIT
+module=wahoo.wasm
+compare=bench
+nodes=17100502

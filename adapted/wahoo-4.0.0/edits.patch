@@ -1,0 +1,121 @@
+diff --git a/engine/src/lib.rs b/engine/src/lib.rs
+index 666790b..9506134 100644
+--- a/engine/src/lib.rs
++++ b/engine/src/lib.rs
+@@ -15,4 +15,7 @@ pub mod board;
+ pub mod eval;
+ pub mod search;
+ pub mod tablebase;
++// UCI over WASI: the poll helper, which the build copies in from helper/uci_wasi.rs
++#[cfg(target_os = "wasi")]
++pub mod uci_wasi;
+ mod util_macros;
+diff --git a/engine/src/search/search.rs b/engine/src/search/search.rs
+index de58fbb..c15b8a7 100644
+--- a/engine/src/search/search.rs
++++ b/engine/src/search/search.rs
+@@ -33,6 +33,11 @@ pub const MAX_PLY: Ply = MAX_DEPTH as u8;
+ 
+ static STOP_FLAG: AtomicBool = AtomicBool::new(false);
+ 
++// UCI over WASI: whether a search hears input. A search from the UCI loop does; the command line's bench reads none,
++// as natively, so the end of input does not end its searches.
++#[cfg(target_os = "wasi")]
++pub static HEARS_INPUT: AtomicBool = AtomicBool::new(false);
++
+ pub fn write_stop_flag(val: bool) {
+     STOP_FLAG.store(val, Ordering::Relaxed);
+ }
+@@ -173,6 +178,15 @@ impl<'a> Searcher<'a> {
+ 
+     fn is_out_of_time(&self) -> bool {
+         if self.thread_data.thread_node_count() % Self::TIMER_CHECK_FREQ == 0 {
++            // UCI over WASI: the search runs on the UCI thread, so it hears its input here, at its time check. A stop
++            // ends the search, as the native input thread's does. A go with no limit is unbounded; Wahoo reads no
++            // infinite and has no ponder.
++            #[cfg(target_os = "wasi")]
++            if HEARS_INPUT.load(Ordering::Relaxed)
++                && crate::uci_wasi::poll(self.search_limits.is_empty()) & crate::uci_wasi::STOP != 0
++            {
++                return true;
++            }
+             if let Some(timer) = self.timer {
+                 return timer.is_expired();
+             }
+diff --git a/engine/src/search/transposition_table.rs b/engine/src/search/transposition_table.rs
+index 21ce9f3..acc669c 100644
+--- a/engine/src/search/transposition_table.rs
++++ b/engine/src/search/transposition_table.rs
+@@ -178,6 +178,10 @@ impl TranspositionTable {
+ 
+     fn table_index(&self, hash: ZobristHash) -> usize {
+         // use lower bits for index
++        // UCI over WASI: usize has 32 bits in a module, so the index is taken from the whole 64-bit hash, as natively
++        if cfg!(target_os = "wasi") {
++            return (hash.as_u64() % self.table.len() as u64) as usize;
++        }
+         hash.as_usize() % self.table.len()
+     }
+ 
+diff --git a/uci_loop/src/uci.rs b/uci_loop/src/uci.rs
+index ca6ab8a..ab89b4f 100644
+--- a/uci_loop/src/uci.rs
++++ b/uci_loop/src/uci.rs
+@@ -66,17 +66,28 @@ impl UciHandler {
+ 
+     const HASH_DEFAULT: usize = 16;
+     const HASH_MIN: usize = 0;
++    #[cfg(not(target_os = "wasi"))]
+     const HASH_MAX: usize = 8192;
++    // UCI over WASI: a module allocates its table in a 32-bit memory
++    #[cfg(target_os = "wasi")]
++    const HASH_MAX: usize = 1024;
+ 
+     const THREADS_DEFAULT: usize = 1;
+     const THREADS_MIN: usize = 1;
++    #[cfg(not(target_os = "wasi"))]
+     const THREADS_MAX: usize = 64;
++    // UCI over WASI: a module has one thread
++    #[cfg(target_os = "wasi")]
++    const THREADS_MAX: usize = 1;
+ 
+     const SYZYGY_PATH_DEFAULT: &str = "<empty>";
+ 
+     pub fn new() -> Self {
+         let board = Board::from_fen(START_FEN);
+         let zobrist_stack = ZobristStack::new(&board);
++        // UCI over WASI: the UCI loop's searches hear their input through the helper's poll
++        #[cfg(target_os = "wasi")]
++        search::HEARS_INPUT.store(true, std::sync::atomic::Ordering::Relaxed);
+         Self {
+             board,
+             zobrist_stack,
+@@ -89,6 +100,16 @@ impl UciHandler {
+         }
+     }
+ 
++    // UCI over WASI: the helper owns stdin, and the end of input ends the program, as natively
++    #[cfg(target_os = "wasi")]
++    fn read_uci_input() -> String {
++        engine::uci_wasi::getline().unwrap_or_else(|| {
++            kill_program();
++            String::new()
++        })
++    }
++
++    #[cfg(not(target_os = "wasi"))]
+     fn read_uci_input() -> String {
+         let mut buffer = String::new();
+         let bytes_read = std::io::stdin()
+@@ -332,6 +353,11 @@ impl UciHandler {
+                 );
+ 
+                 search::write_stop_flag(false);
++                // UCI over WASI: a module starts no thread, so the search runs on the UCI thread and hears its
++                // input through the helper's poll; lines that arrive during it wait in the helper's queue
++                #[cfg(target_os = "wasi")]
++                primary_searcher.go::<true>(&self.board, true);
++                #[cfg(not(target_os = "wasi"))]
+                 thread::scope(|s| {
+                     s.spawn(|| {
+                         primary_searcher.go::<true>(&self.board, true);
