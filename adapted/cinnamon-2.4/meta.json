@@ -1,0 +1,93 @@
+{
+  "date": "2021-05-23",
+  "year": 2021,
+  "originalAuthors": [
+    "Giuseppe Cannella"
+  ],
+  "originalLanguage": "C++",
+  "originalLicenseNote": "The engine's source files and README name the GNU General Public License, version 3 or any later version; the LICENSE file in its tree holds the text of the GNU Lesser General Public License, version 3. The packaged license file carries that text and the GPL's.",
+  "upstreamTag": "v2.4",
+  "cpwPage": "Cinnamon",
+  "blurb": "Cinnamon 2.4 is the May 2021 release of Giuseppe Cannella's GPL-licensed C++11 UCI chess engine, first released under that name in 2013 after earlier versions called Butterfly. It pairs rotated-style lookup bitboards, aspiration-window PVS, null-move pruning, reverse futility pruning new in this release, razoring, futility pruning at the frontier and pre-frontier, and late-move reductions, with MVV-LVA, killer and history ordering, a transposition table, and a hand-crafted evaluation with lazy cut-offs. Adapted to UCI over WASI with its search on the poll helper in place of its search thread.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper: its search thread's work runs inline on the UCI thread, and its time check, every 2048 moves of the main search, hears the input through the helper; Threads is fixed to 1. Its Gaviota and Syzygy code is compiled in, and a module opens no tablebase file. Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Bitboards",
+      "label": "Bitboards",
+      "group": "Board",
+      "implementation": "Sliding attacks looked up by rank, file and diagonal occupancy."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS",
+      "group": "Search",
+      "implementation": "Principal variation search with iterative deepening."
+    },
+    {
+      "key": "Aspiration_Windows",
+      "label": "Aspiration Windows",
+      "group": "Search",
+      "implementation": "A window around the last iteration's score at the root, widened on the failing side, then opened in full."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null move at non-PV nodes out of check, verified where it returns a mate score."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Below depth 3 at non-PV nodes, a margin per ply under the material balance."
+    },
+    {
+      "key": "Razoring",
+      "label": "Razoring",
+      "group": "Search",
+      "implementation": "At the pre-pre-frontier, depth 3, where the material balance plus a margin cannot reach alpha."
+    },
+    {
+      "key": "Futility_Pruning",
+      "label": "Futility Pruning",
+      "group": "Search",
+      "implementation": "Extended futility at the pre-frontier and futility at the frontier, on the material balance."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Quiet moves after the third, out of check, from depth 3."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures, with delta pruning that spares promotions."
+    },
+    {
+      "key": "MVV-LVA",
+      "label": "MVV-LVA",
+      "group": "Ordering",
+      "implementation": "Captures ordered by MVV-LVA after the table move."
+    },
+    {
+      "key": "History_Heuristic",
+      "label": "Killers & History",
+      "group": "Ordering",
+      "implementation": "Killer moves and a history table, raised for each iteration's best move."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Three-entry buckets, with alpha, beta and exact bounds."
+    },
+    {
+      "key": "Lazy_Evaluation",
+      "label": "Lazy Evaluation",
+      "group": "Evaluation",
+      "implementation": "A hand-crafted evaluation cut short where a quick score lies a margin outside the window."
+    }
+  ]
+}

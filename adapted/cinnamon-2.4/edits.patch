@@ -1,0 +1,216 @@
+--- a/src/db/gaviota/gtb/sysport/sysport.c
++++ b/src/db/gaviota/gtb/sysport/sysport.c
+@@ -50,6 +50,9 @@
+ 
+ #if defined(__MINGW32__) || defined(__MINGW64__)
+     extern int mysys_fopen_max (void) { return FOPEN_MAX;}
++#elif defined(__wasi__)
++    /* UCI over WASI: WASI has no getrlimit */
++    extern int mysys_fopen_max (void) { return FOPEN_MAX;}
+ #elif defined(GCCLINUX)
+ 	#include <sys/resource.h>
+ 	#if 0
+@@ -108,7 +111,12 @@
+ extern void
+ mythread_exit (void)
+ {
++#ifdef __wasi__
++	/* UCI over WASI: a module starts no thread, so none exits; wasi-libc has no pthread_exit */
++	abort ();
++#else
+ 	pthread_exit (NULL);
++#endif
+ }
+ 
+ 
+--- a/src/Search.cpp
++++ b/src/Search.cpp
+@@ -17,6 +17,10 @@
+ */
+ 
+ #include "Search.h"
++#ifdef __wasi__
++// UCI over WASI: the UCI loop's side of the poll (Uci.cpp)
++void uciWasiSearchPoll();
++#endif
+ 
+ bool volatile Search::runningThread;
+ high_resolution_clock::time_point Search::startTime;
+@@ -707,6 +711,10 @@
+ 
+     /// ********** end hash ***************
+ 
++#ifdef __wasi__
++    // UCI over WASI: the search runs on the UCI thread, so it hears the input here, at its time check
++    if (!(numMoves % 2048)) uciWasiSearchPoll();
++#endif
+     if (!(numMoves % 2048)) setRunning(checkTime());
+     ++numMoves;
+     _TpvLine line;
+--- a/src/threadPool/Thread.h
++++ b/src/threadPool/Thread.h
+@@ -70,6 +70,11 @@
+ 
+     void start() {
+         assert(!isJoinable());
++#ifdef __wasi__
++        // UCI over WASI: a module starts no thread, so the thread's work runs here, on the caller's thread
++        _run();
++        return;
++#endif
+         theThread = thread(&Thread::_run, this);
+     }
+ 
+--- a/src/Uci.cpp
++++ b/src/Uci.cpp
+@@ -17,6 +17,30 @@
+ */
+ 
+ #include "Uci.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++
++// UCI over WASI: what the search's poll needs from the UCI loop. The search runs inline on the UCI thread, and
++// uciWasiSearchPoll, at its time check, does what the UCI loop's stop, quit and ponderhit do. Only a stop ends a
++// ponder search, or a go with no clock, movetime or depth (go infinite, or a go whose clock Cinnamon makes up).
++static bool wasiUnbounded = false;
++static int wasiLastTime = 0;
++
++void uciWasiSearchPoll() {
++    SearchManager &searchManager = Singleton<SearchManager>::getInstance();
++    const int heard = uci_poll(wasiUnbounded);
++    if (heard & UCI_STOP) {
++        searchManager.setRunning(0);
++        searchManager.setRunningThread(false);
++    }
++    if (heard & UCI_PONDERHIT) {
++        searchManager.startClock();
++        searchManager.setMaxTimeMillsec(wasiLastTime - wasiLastTime / 3);
++        searchManager.setPonder(false);
++        wasiUnbounded = false;
++    }
++}
++#endif
+ 
+ void Uci::startListner() {
+     IterativeDeeping i;
+@@ -45,9 +69,18 @@
+     string dumpFile;
+     static const string _BOOLEAN[] = {"false", "true"};
+     while (!stop) {
++#ifdef __wasi__
++        // UCI over WASI: the helper owns stdin
++        const char *line = uci_getline();
++        if (!line) {
++            break;
++        }
++        command = line;
++#else
+         if (!getline(cin, command)) {
+             break;
+         }
++#endif
+         istringstream uip(command, ios::in);
+         getToken(uip, token);
+         knowCommand = false;
+@@ -72,12 +105,21 @@
+             uciMode = true;
+             cout << "id name " << NAME << endl;
+             cout << "id author Giuseppe Cannella" << endl;
++#ifdef __wasi__
++            // UCI over WASI: a module has a 32-bit address space, and one thread
++            cout << "option name Hash type spin default 64 min 1 max 1024" << endl;
++#else
+             cout << "option name Hash type spin default 64 min 1 max "
+                  << (0xffffffff / (1024 * 1024 / (sizeof(Hash::_Thash) * 2))) << endl;
++#endif
+             cout << "option name Clear Hash type button" << endl;
+             cout << "option name Nullmove type check default true" << endl;
+             cout << "option name Ponder type check default " << _BOOLEAN[it->getPonderEnabled()] << "" << endl;
++#ifdef __wasi__
++            cout << "option name Threads type spin default 1 min 1 max 1" << endl;
++#else
+             cout << "option name Threads type spin default 1 min 1 max 64" << endl;
++#endif
+             cout << "option name UCI_Chess960 type check default false" << endl;
+             cout << "option name GaviotaTbPath type string default <empty>" << endl;
+             cout << "option name GaviotaTbCache type spin default 32 min 1 max 1024" << endl;
+@@ -147,7 +189,12 @@
+                     getToken(uip, token);
+                     if (String::toLower(token) == "value") {
+                         getToken(uip, token);
++#ifdef __wasi__
++                        // UCI over WASI: one thread
++                        knowCommand = searchManager.setNthread(1);
++#else
+                         knowCommand = searchManager.setNthread(stoi(token));
++#endif
+                     }
+                 } else if (String::toLower(token) == "gaviotatbscheme") {
+                     getToken(uip, token);
+@@ -185,7 +232,12 @@
+                     getToken(uip, token);
+                     if (String::toLower(token) == "value") {
+                         getToken(uip, token);
++#ifdef __wasi__
++                        // UCI over WASI: Hash's maximum is 1024 MB
++                        hash.setHashSize(min(stoi(token), 1024));
++#else
+                         hash.setHashSize(stoi(token));
++#endif
+                         knowCommand = true;
+                     }
+                 } else if (String::toLower(token) == "nullmove") {
+@@ -259,12 +311,21 @@
+             int binc = 0;
+             bool forceTime = false;
+             bool setMovetime = false;
++#ifdef __wasi__
++            bool wasiClock = false, wasiDepth = false, wasiPonder = false;
++#endif
+             while (!uip.eof()) {
+                 getToken(uip, token);
+                 if (String::toLower(token) == "wtime") {
+                     uip >> wtime;
++#ifdef __wasi__
++                    wasiClock = true;
++#endif
+                 } else if (String::toLower(token) == "btime") {
+                     uip >> btime;
++#ifdef __wasi__
++                    wasiClock = true;
++#endif
+                 } else if (String::toLower(token) == "winc") {
+                     uip >> winc;
+                 } else if (String::toLower(token) == "binc") {
+@@ -280,6 +341,9 @@
+                     }
+                     it->setMaxDepth(depth);
+                     forceTime = true;
++#ifdef __wasi__
++                    wasiDepth = true;
++#endif
+                 } else if (String::toLower(token) == "movetime") {
+                     int tim;
+                     uip >> tim;
+@@ -298,6 +362,9 @@
+                     searchManager.setSearchMoves(searchmoves);
+                 } else if (String::toLower(token) == "ponder") {
+                     searchManager.setPonder(true);
++#ifdef __wasi__
++                    wasiPonder = true;
++#endif
+                 }
+             }
+             if (!forceTime) {
+@@ -323,6 +390,10 @@
+             if (!uciMode) {
+                 searchManager.display();
+             }
++#ifdef __wasi__
++            wasiUnbounded = wasiPonder || (!wasiClock && !wasiDepth && !setMovetime);
++            wasiLastTime = lastTime;
++#endif
+             it->join();
+             it->start();
+             knowCommand = true;
