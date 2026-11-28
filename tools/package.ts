@@ -4,8 +4,8 @@
  * Packages a checked adapted engine build into `<out>/<id>/` with:
  *   <id>.wasm           the WASI module, renamed from `pin`'s `module=` to the folder id
  *   <id>.meta.json      public EngineMeta provenance built by tools/meta.ts
- *   <id>-LICENSE.txt    upstream copyright/license notice (and GPL text for GPL engines), then the folder's NOTICE if it
- *                       has one, then SIMDe's if the build used it
+ *   <id>-LICENSE.txt    upstream copyright/license notice (and GPL text for GPL engines, after another license file),
+ *                       then the folder's NOTICE if it has one, then SIMDe's if the build used it
  *   <id>-source.tar.gz  Corresponding Source archive for GPL/LGPL/AGPL engines, without prebuilt binaries
  *   SHA256SUMS          sha256 digests for all packaged files
  *
@@ -158,6 +158,25 @@ if (foundLicense) {
   );
 }
 
+// A GPL engine whose license file is another text, such as the LGPL's while its files name the GPL, ships the GPL's
+// text after it, from adapted/COPYING
+const namesGpl = /\bGPL\b/.test(pin.license) && !/\b(?:A|L)GPL\b/.test(pin.license);
+const gplTitle = /^\s*GNU GENERAL PUBLIC LICENSE\s*$/m;
+let gplNotice = "";
+if (namesGpl && !gplTitle.test(licenseBody)) {
+  const copying = join(root, "adapted/COPYING");
+  if (!gplTitle.test(readFileSync(copying, "utf8"))) throw new Error(`${copying} is not the GPL's text`);
+  gplNotice = [
+    "",
+    "---",
+    "",
+    `The engine's files name the license ${pin.license}, whose text follows:`,
+    "",
+    readFileSync(copying, "utf8").trimEnd(),
+    "",
+  ].join("\n");
+}
+
 /** The distinct lines of every `Copyright:` block in a SIMDe header's license comments. */
 function simdeCopyrights(header: string): string[] {
   const lines: string[] = [];
@@ -250,7 +269,7 @@ packaged.push(wasmName);
 writeFileSync(join(outDir, metaName), metaJson);
 packaged.push(metaName);
 
-writeFileSync(join(outDir, licenseName), `${licenseHeader}${licenseBody.trimEnd()}\n${folderNotice}${simdeNotice}`);
+writeFileSync(join(outDir, licenseName), `${licenseHeader}${licenseBody.trimEnd()}\n${gplNotice}${folderNotice}${simdeNotice}`);
 packaged.push(licenseName);
 
 // Corresponding Source for GPL/LGPL/AGPL engines: the edited tree, the folder, the helper, and the scripts and
@@ -282,7 +301,7 @@ if (withSource) {
         cpSync(dir, join(stageDir, fetched), { recursive: true, filter: (p) => p !== unpacked });
       }
     }
-    writeFileSync(join(stageDir, "LICENSE.txt"), `${licenseHeader}${licenseBody.trimEnd()}\n${folderNotice}${simdeNotice}`);
+    writeFileSync(join(stageDir, "LICENSE.txt"), `${licenseHeader}${licenseBody.trimEnd()}\n${gplNotice}${folderNotice}${simdeNotice}`);
     const sourceName = `${id}-source.tar.gz`;
     execFileSync("tar", ["-czf", join(outDir, sourceName), "-C", stageRoot, `${id}-source`], {
       stdio: ["ignore", "pipe", "inherit"],
