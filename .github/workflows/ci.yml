@@ -98,6 +98,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # one tag job at a time, so two runs that end together do not both tag one folder
+    concurrency:
+      group: release-tags
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,6 +114,8 @@ jobs:
 
       - name: Tag the folders with no release
         run: |
+          # the tags another run pushed since this checkout count too
+          git fetch --tags --force origin
           new=$(bun tools/release.ts untagged)
           if [ -z "$new" ]; then
             echo "every adapted folder has a release tag"
