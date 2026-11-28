@@ -31,14 +31,21 @@
 # with threads (docs/uci-over-wasi.md § Threads) uses CC_WASI_THREADS, CXX_WASI_THREADS, HELPER_O_THREADS and
 # THREADS_LINK, its link flags but the memory's maximum, and no WRAP.
 # The toolchains come from tools/toolchains.sh unless WASI_SDK is already set. State is in tmp/adapted/.
+# The compilers record the checkout's path as /uci-over-wasi: CC_WASI and CXX_WASI through -ffile-prefix-map, rustc
+# through RUSTC_WRAPPER (tools/rustc-remap.sh), Go through GOFLAGS=-trimpath, so a module is the same file in any
+# folder. A build.sh that names a compiler of its own gets no mapping, and must embed no path.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cmd=${1:-}
 [ -n "${WASI_SDK:-}" ] || eval "$("$here/tools/toolchains.sh" env)"
 export WASI_SDK
-export CC_WASI="$WASI_SDK/bin/clang --target=wasm32-wasip1" CXX_WASI="$WASI_SDK/bin/clang++ --target=wasm32-wasip1"
-export CC_WASI_THREADS="$WASI_SDK/bin/clang --target=wasm32-wasip1-threads -pthread"
-export CXX_WASI_THREADS="$WASI_SDK/bin/clang++ --target=wasm32-wasip1-threads -pthread"
+# Every path inside the checkout is mapped to /uci-over-wasi in what the compilers record, so a module is the same
+# file whatever folder it is built in, and a release can be compared with any build of its folder.
+remap="-ffile-prefix-map=$here=/uci-over-wasi"
+export CC_WASI="$WASI_SDK/bin/clang --target=wasm32-wasip1 $remap" CXX_WASI="$WASI_SDK/bin/clang++ --target=wasm32-wasip1 $remap"
+export CC_WASI_THREADS="$WASI_SDK/bin/clang --target=wasm32-wasip1-threads -pthread $remap"
+export CXX_WASI_THREADS="$WASI_SDK/bin/clang++ --target=wasm32-wasip1-threads -pthread $remap"
+export UOW_ROOT=$here RUSTC_WRAPPER=$here/tools/rustc-remap.sh GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
 export THREADS_LINK="-Wl,--import-memory,--export-memory,--shared-memory"
 export HELPER=$here/helper WRAP=-Wl,--wrap=pthread_create JOBS=${JOBS:-1}
 helper_o() {
