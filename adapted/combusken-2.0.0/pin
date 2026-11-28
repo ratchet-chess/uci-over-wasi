@@ -1,0 +1,12 @@
+# Combusken 2.0.0, by Marcin Henryk Bartkowiak. Its LICENSE is the GPL, version 3, which its README names with no
+# later version.
+url=https://github.com/mhib/combusken
+commit=e6850e65a3c2e6780f2820f724eb0f637bc79dd1
+license=GPL-3.0-only
+module=combusken.wasm
+# Its bench reads its positions from a file in its tree, which a module does not open.
+compare=positions
+go="depth 10"
+# It reports the nodes its threads have searched when the UCI goroutine reads them, by which time the search
+# goroutine has started the next depth, a race even natively. The gate reports the nodes at the end of each depth.
+gate=report-nodes.patch

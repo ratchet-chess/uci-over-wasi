@@ -1,0 +1,41 @@
+diff --git a/engine/search.go b/engine/search.go
+index 79ac4e1..fd3d87e 100644
+--- a/engine/search.go
++++ b/engine/search.go
+@@ -658,6 +658,7 @@ type aspirationWindowResult struct {
+ 	*searchResult
+ 	requestedDepth int
+ 	multiPV        int
++	nodes          int // the comparison's gate: the thread's nodes when it finished the depth
+ }
+ 
+ func (t *thread) aspirationWindow(depth, lastValue int, moves []EvaledMove, multiPV int) aspirationWindowResult {
+@@ -684,7 +685,7 @@ func (t *thread) aspirationWindow(depth, lastValue int, moves []EvaledMove, mult
+ 	for {
+ 		res := t.depSearch(Max(1, searchDepth), alpha, beta, moves)
+ 		if res.value > alpha && res.value < beta {
+-			return aspirationWindowResult{&res, depth, multiPV}
++			return aspirationWindowResult{&res, depth, multiPV, 0}
+ 		}
+ 		if res.value <= alpha {
+ 			beta = (alpha + beta) / 2
+@@ -817,6 +818,7 @@ func (t *thread) iterativeDeepening(moves []EvaledMove, resultChan chan aspirati
+ 
+ 	for depth := 1; depth <= MaxHeight; depth++ {
+ 		res = t.aspirationWindow(depth, lastValue, moves, 1)
++		res.nodes = t.nodes
+ 		select {
+ 		case resultChan <- res:
+ 			lastValue = res.value
+@@ -931,6 +933,11 @@ func (e *Engine) bestMove(ctx, ponderCtx context.Context, wg *sync.WaitGroup, po
+ 				continue
+ 			}
+ 			nodes, tbhits := e.aggregatesInfo()
++			// the comparison's gate: the nodes searched for this depth, not those of the next one that the search
++			// goroutine has started by the time this goroutine reads them
++			if res.nodes != 0 {
++				nodes = res.nodes
++			}
+ 			timeSinceStart := e.getElapsedTime()
+ 			e.Update(&SearchInfo{newReportScore(res.value), res.requestedDepth, res.seldepth, res.multiPV, nodes, int(float64(nodes) / timeSinceStart.Seconds()), int(timeSinceStart.Milliseconds()), tbhits, res.moves})
+ 			if res.multiPV != 1 {

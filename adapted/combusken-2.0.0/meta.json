@@ -1,0 +1,106 @@
+{
+  "name": "Combusken",
+  "version": "2.0.0",
+  "date": "2022-01-15",
+  "year": 2022,
+  "originalAuthors": [
+    "Marcin Henryk Bartkowiak"
+  ],
+  "originalLanguage": "Go",
+  "upstreamTag": "v2.0.0",
+  "cpwPage": "Combusken",
+  "blurb": "Combusken 2.0.0 is the January 2022 release of Marcin Henryk Bartkowiak's GPL-licensed Go UCI chess engine, first released in 2020. It pairs plain magic bitboards, aspiration-window alpha-beta with mate distance pruning, reverse futility, null-move with verification, ProbCut, futility, move-count, counter-move and SEE pruning, singular extensions with multi-cut, internal iterative reductions and late-move reductions with killer, counter-move and follow-up histories, and a hand-crafted tapered evaluation with a pawn-king hash table, corrected by Registeel, a small integer network compiled in as Go source. Adapted to UCI over WASI with its UCI loop and search on the Go poll helper's goroutine.",
+  "fidelityNotes": "Single-threaded wasm32-wasip1 Go build on the Go poll helper, with the UCI loop and the search on one goroutine and Threads fixed to 1; the search polls the helper and yields at its own check every 511 nodes, so its context timers run. It reports the nodes of a finished depth when its UCI goroutine reads them, a race even natively, so it is compared with the native build over a position file with both reporting the nodes at the end of each depth. Neither build has cgo, so neither probes Syzygy tablebases; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Plain Magic Bitboards",
+      "group": "Board",
+      "implementation": "Plain magic bitboards for sliding attacks."
+    },
+    {
+      "key": "Aspiration_Windows",
+      "label": "Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening alpha-beta with aspiration windows and mate distance pruning."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "A static eval above beta by a depth margin, less when improving, returns at low depths."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null-move pruning with a verification search."
+    },
+    {
+      "key": "ProbCut",
+      "label": "ProbCut",
+      "group": "Search",
+      "implementation": "A capture that beats a raised beta at a reduced depth prunes the node."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Quiet Move Pruning",
+      "group": "Search",
+      "implementation": "Futility, move-count and counter-move-history pruning of quiet moves at low depths."
+    },
+    {
+      "key": "Static_Exchange_Evaluation",
+      "label": "SEE Pruning",
+      "group": "Search",
+      "implementation": "Quiet and noisy moves losing material by a depth-scaled SEE margin are pruned."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "Singular extensions of the hash move, with multi-cut pruning."
+    },
+    {
+      "key": "Internal_Iterative_Reductions",
+      "label": "Internal Iterative Reductions",
+      "group": "Search",
+      "implementation": "Ed Schroeder's alternative to internal iterative deepening: one ply less without a hash move."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Reductions that grow with depth and move count, less for special moves, more when not improving."
+    },
+    {
+      "key": "History_Heuristic#CMHist",
+      "label": "Histories",
+      "group": "Ordering",
+      "implementation": "Killer moves, history, counter-move and follow-up histories, with MVV-LVA for captures."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Entries keyed by 32 bits of the hash, prefetched as moves are made."
+    },
+    {
+      "key": "Pawn_Hash_Table",
+      "label": "Pawn-King Hash Table",
+      "group": "Tables",
+      "implementation": "A pawn-king hash table caching pawn structure and king terms."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Material, piece-square tables, mobility, outposts, pawn structure and king safety, tapered by phase."
+    },
+    {
+      "key": "Neural_Networks",
+      "label": "Registeel Network",
+      "group": "Evaluation",
+      "implementation": "A small integer network over the position, one hidden layer of 8, that corrects the evaluation."
+    }
+  ]
+}
