@@ -1,0 +1,19 @@
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -93,6 +93,16 @@
+ }
+ 
+ void UCI::position(std::string command) {
++    // the comparison's gate: the first isready resets the board to the start, so a position sent ahead of it
++    // prepares the tables first, as isready does, and stands
++    if(!_ready){
++        Board::initPawnEvalBBS();
++        Movegen::init();
++        Zobrist::init();
++        PST::init();
++        reallocHashTable();
++        _ready = true;
++    }
+     if(command.find("startpos") != std::string::npos ){
+         _board.loadFEN(START_POS);
+     }

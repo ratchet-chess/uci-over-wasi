@@ -1,0 +1,233 @@
+diff -ruN a/src/board.cpp b/src/board.cpp
+--- a/src/board.cpp
++++ b/src/board.cpp
+@@ -127,7 +127,12 @@
+                     bit_ops::setNthBit(currentPieces[KNIGHT], move.toSq);
+                     break;
+                 default:
++#ifdef __wasi__
++                    // UCI over WASI: built without exceptions; nothing caught this throw, which ended the engine
++                    std::abort();
++#else
+                     throw std::out_of_range("UNEXPECTED PROMOTION!");
++#endif
+             }
+ 
+             // promo capture.
+@@ -323,14 +328,24 @@
+             int square = rank * 8 + file;
+             auto res = getPieceTypeFromSQ(square, whitePieces);
+             if(res.second){
++#ifdef __wasi__
++                // UCI over WASI: built without exceptions; nothing caught this throw, which ended the engine
++                if(seen[square]) std::abort();
++#else
+                 if(seen[square]) throw "??";
++#endif
+                 seen[square] = true;
+                 std::cout << (char)toupper(reversedPieceIndexMap[res.first]) << " ";
+                 continue;
+             }
+             res = getPieceTypeFromSQ(square, blackPieces);
+             if(res.second){
++#ifdef __wasi__
++                // UCI over WASI: built without exceptions; nothing caught this throw, which ended the engine
++                if(seen[square]) std::abort();
++#else
+                 if(seen[square]) throw "??";
++#endif
+                 seen[square] = true;
+                 std::cout << reversedPieceIndexMap[res.first] << " ";
+             }
+diff -ruN a/src/nnue/neuralnetwork.cpp b/src/nnue/neuralnetwork.cpp
+--- a/src/nnue/neuralnetwork.cpp
++++ b/src/nnue/neuralnetwork.cpp
+@@ -86,7 +86,12 @@
+     std::ifstream stream(NET_PATH, std::ios::binary);
+ 
+     if(!stream.is_open()){
++#ifdef __wasi__
++        // UCI over WASI: built without exceptions; nothing caught this throw, which ended the engine
++        std::abort();
++#else
+         throw "File cannot be opened";
++#endif
+     }
+ 
+     for(int i = 0; i < INPUT_LAYER_SIZE; i++){
+diff -ruN a/src/nnue/nnue.cpp b/src/nnue/nnue.cpp
+--- a/src/nnue/nnue.cpp
++++ b/src/nnue/nnue.cpp
+@@ -103,7 +103,12 @@
+ void NNUE::loadFromFile() {
+     auto stream = std::ifstream(NET_PATH, std::ios::binary);
+     if(!stream.is_open()){
++#ifdef __wasi__
++        // UCI over WASI: built without exceptions; nothing caught this throw, which ended the engine
++        std::abort();
++#else
+         throw "File cannot be opened";
++#endif
+     }
+ 
+     for(int i = 0; i < INPUT_LAYER_SIZE; i++){
+@@ -131,9 +136,14 @@
+ }
+ 
+ void NNUE::loadInlined() {
+-    std::istringstream stream;
+     auto size = sizeof(singularity_v2_4_40_bin) / sizeof (unsigned char);
++#ifdef __wasi__
++    // UCI over WASI: libc++'s stringbuf ignores pubsetbuf, so the stream reads a copy of the net
++    std::istringstream stream(std::string((const char *) singularity_v2_4_40_bin, size));
++#else
++    std::istringstream stream;
+     stream.rdbuf()->pubsetbuf((char *) singularity_v2_4_40_bin, size);
++#endif
+ 
+     for(int i = 0; i < INPUT_LAYER_SIZE; i++){
+         for(int x = 0; x < HIDDEN_LAYER_SIZE; x++){
+diff -ruN a/src/search.h b/src/search.h
+--- a/src/search.h
++++ b/src/search.h
+@@ -11,6 +11,9 @@
+ #include <development.h>
+ #include "consts.h"
+ #include "history.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ #include "searchstack.h"
+ #include "tunables.h"
+ 
+@@ -39,6 +42,11 @@
+ 
+     Board* _board;
+     bool _forceStopped = false;
++#ifdef __wasi__
++    // UCI over WASI: whether only a stop ends this search, and whether one was heard
++    bool _unbounded = false;
++    bool _wasiStop = false;
++#endif
+ 
+     Timer _timer;
+ 
+@@ -55,6 +63,11 @@
+ 
+         _board = &board;
+         _forceStopped = false;
++#ifdef __wasi__
++        // UCI over WASI: an infinite go, or one with no limit this search acts on, has no depth
++        _unbounded = inf && maxDepth <= 0;
++        _wasiStop = false;
++#endif
+ 
+         auto msCanBeUsed = Timemanager::getSearchTime(timeRemaining, increment, exact);
+ 
+@@ -112,6 +125,11 @@
+ #if DEVELOPMENT
+         std::cout << "TT used:" << _ttUsed << " _nodesVisited:" << _nodesVisited << std::endl;
+ #endif
++#ifdef __wasi__
++        // UCI over WASI: a finished unbounded search waits in the helper for its stop
++        while(_unbounded && !_wasiStop)
++            if(uci_wait() & UCI_STOP) _wasiStop = true;
++#endif
+         return bestMove;
+     }
+ 
+@@ -179,6 +197,15 @@
+     // https://en.wikipedia.org/wiki/Negamax ,PVS, alpha beta, TT, ...
+     int negamax(int depth, int ply, int alpha, int beta, bool doNull, bool isPv){
+ #if !RUN_DATAGEN
++#ifdef __wasi__
++        // UCI over WASI: the search runs on the UCI thread, so it hears its input here, from the node where its time
++        // check starts, so a search has a move before a stop ends it
++        if((ss.nodesVisited & 4095) == 2048 && (uci_poll(_unbounded) & UCI_STOP)) _wasiStop = true;
++        if(_wasiStop){
++            _forceStopped = true;
++            return 0;
++        }
++#endif
+         if(ss.nodesVisited & 2048 && _timer.isTimeout()){
+             _forceStopped = true;
+             return 0;
+diff -ruN a/src/uci.cpp b/src/uci.cpp
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -3,10 +3,19 @@
+ #include <zobrist.h>
+ #include <pst.h>
+ #include "development.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ 
+ void UCI::loop() {
+     std::string command;
++#ifdef __wasi__
++    // UCI over WASI: the helper owns stdin, so the loop reads its lines
++    for(const char* line; (line = uci_getline()) != nullptr;){
++        command = line;
++#else
+     while(getline(std::cin, command)){
++#endif
+         size_t commandEnd = command.find(" ");
+         std::string commandName = command.substr(0, commandEnd);
+ 
+@@ -56,7 +65,12 @@
+         std::cout << "build type: SSE_BUILD" << std::endl;
+     #endif
+ #endif
++#ifdef __wasi__
++    // UCI over WASI: Hash has the maximum a module can allocate
++    std::cout << "option name Hash type spin default "<< _hashSize << " min 1 max 1024" << std::endl;
++#else
+     std::cout << "option name Hash type spin default "<< _hashSize << " min 1 max 30000" << std::endl;
++#endif
+     std::cout << "option name Move Overhead type spin default 10 min 0 max 5000" << std::endl;
+ #if DEVELOPMENT
+     std::cout << "option name NetPath spin default none" << std::endl;
+@@ -128,6 +142,18 @@
+ }
+ 
+ void UCI::go(std::string command) {
++#ifdef __wasi__
++    // UCI over WASI: every go gets a bestmove, so a go ahead of the first isready first does what isready does
++    if(!_ready){
++        Board::initPawnEvalBBS();
++        Movegen::init();
++        Zobrist::init();
++        PST::init();
++        reallocHashTable();
++        _board.loadFEN(START_POS);
++        _ready = true;
++    }
++#endif
+     if(!_ready){
+         std::cout << "Command isready wasn't called. Call first isready before a go command." << std::endl;
+         return;
+@@ -188,6 +214,10 @@
+ 
+     if(type == "Hash"){
+         _hashSize = std::stoi(value);
++#ifdef __wasi__
++        // UCI over WASI: Hash has the maximum a module can allocate
++        _hashSize = std::clamp(_hashSize, 1, 1024);
++#endif
+         reallocHashTable();
+     }
+ 
+@@ -273,6 +303,11 @@
+ }
+ 
+ void UCI::reallocHashTable(){
++#ifdef __wasi__
++    // UCI over WASI: memory never shrinks, so a table made before the first isready is freed too
++    if(_TT.entries) _TT.free();
++#else
+     if(_ready) _TT.free();
++#endif
+     _TT = TranspositionTable(_hashSize);
+ }
+\ No newline at end of file

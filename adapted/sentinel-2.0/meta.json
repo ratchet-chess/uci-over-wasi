@@ -1,0 +1,94 @@
+{
+  "name": "Sentinel",
+  "version": "2.0",
+  "date": "2025-02-16",
+  "year": 2025,
+  "originalAuthors": [
+    "Daniel Samek"
+  ],
+  "originalLanguage": "C++",
+  "originalLicenseNote": "Engine source under GPL-3.0; embeds its network singularity_v2_4-40.bin, committed in the engine's own repo as a C++ header, trained on Sentinel's self-play data with bullet.",
+  "upstreamTag": "2.0",
+  "blurb": "Sentinel 2.0 is the February 2025 release of Daniel Samek's GPL-licensed C++ UCI chess engine, first released in 2024. It pairs magic bitboards with aspiration-window PVS, null-move pruning, reverse futility pruning, internal iterative reductions, singular extensions with multi-cut, late-move reductions, late-move, futility and SEE pruning, and killer, counter-move and history ordering, with an embedded (768->128)x2->1 NNUE trained on its own self-play games with bullet. Adapted to UCI over WASI with the poll helper in its search's time check, since the native engine reads no input during a search.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, which lets the search hear stop and the end of input; the engine's scalar net code vectorized by clang to WebAssembly SIMD (its SSE4.1 path through SIMDe was no faster), with node counts equal to the native AVX build's (its AVX, SSE4.1 and scalar paths search the same nodes). Natively its first isready resets the board, so it is compared over a position file with a gate in both builds that prepares the engine at a position sent first. A go before any isready prepares the engine, so every go gets a bestmove. Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic bitboards with pseudo-legal move generation."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS & Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening PVS with aspiration windows from depth 6, widened on failure."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null move off the PV with a depth-scaled reduction, skipped without a piece besides pawns."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Returns the static eval at shallow depths when it beats beta by a margin per ply."
+    },
+    {
+      "key": "Internal_Iterative_Reductions",
+      "label": "Internal Iterative Reductions",
+      "group": "Search",
+      "implementation": "One ply less where the hash table has no entry."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Singular Extensions",
+      "group": "Search",
+      "implementation": "Singular extensions of the hash move, with multi-cut."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table-driven reductions with zero-window and full re-searches."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Late-Move, Futility & SEE Pruning",
+      "group": "Search",
+      "implementation": "Late-move and futility pruning of quiet moves, and SEE pruning of quiet moves and captures."
+    },
+    {
+      "key": "Mate_Distance_Pruning",
+      "label": "Mate Distance Pruning",
+      "group": "Search",
+      "implementation": "Mate distance pruning below the root."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures in leaf nodes, with SEE pruning of losing ones."
+    },
+    {
+      "key": "History_Heuristic",
+      "label": "History, Killers & Countermoves",
+      "group": "Ordering",
+      "implementation": "Quiet history, killer moves and counter moves after the hash move."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "A Zobrist-keyed table with mate scores corrected by ply."
+    },
+    {
+      "key": "NNUE",
+      "label": "NNUE",
+      "group": "Evaluation",
+      "implementation": "Embedded (768->128)x2->1 net with 32-bit accumulators and a clipped ReLU, trained on self-play data."
+    }
+  ]
+}
