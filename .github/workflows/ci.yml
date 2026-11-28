@@ -85,3 +85,39 @@ jobs:
             # a warning when the module is not the one the folder's latest release holds
             bun tools/release.ts compare "$folder"
           done
+
+  # After a green push to main, each adapted folder with no release tag gets one, its id, at this commit. The tags
+  # are made on Gitea alone: the GitHub repo is its push mirror, which deletes the refs Gitea lacks. The mirror
+  # carries the new tags there, and release-pending.yml dispatches release.yml from each. A revision tag,
+  # <id>-r<N>, is made on the user's word when the warning above asks for one.
+  release-tags:
+    needs: [check, adapted]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Tag the folders with no release
+        run: |
+          new=$(bun tools/release.ts untagged)
+          if [ -z "$new" ]; then
+            echo "every adapted folder has a release tag"
+            exit 0
+          fi
+          refs=""
+          for id in $new; do
+            git tag "$id" "$GITHUB_SHA"
+            refs="$refs refs/tags/$id"
+          done
+          echo "tagging at $GITHUB_SHA:" $new
+          # $refs is split into words on purpose
+          git push origin $refs

@@ -27,7 +27,7 @@ where, ask the user.
 - `tools/meta.ts`: combines an adapted folder's `pin` and `meta.json` into public `<id>.meta.json` provenance metadata for GUIs (`--check`, `--all`), and validates CPW keys and `#Section` anchors when `vendor/cpw/pages` is present.
 - `tools/package.ts`: packages a checked adapted module into `<out>/<id>/` with `<id>.wasm`, `<id>.meta.json`, `<id>-LICENSE.txt`, `<id>-source.tar.gz` (for copyleft engines), and `SHA256SUMS`.
 - `.github/workflows/release.yml`: GitHub Actions release workflow, run from a per-engine tag (`<id>`, and `<id>-r<N>` for a revision), guarded for GitHub alone, building, checking and publishing the packaged assets. `release-pending.yml` dispatches it from each tag that has no release.
-- `tools/release.ts`: the release tags: the folder a tag builds, the folders with no tag, and a checked module against its folder's latest release.
+- `tools/release.ts`: the release tags: the folder a tag builds, the folders with no tag, and a checked module against its folder's latest release. Gitea's CI tags each untagged folder after a green push to main.
 - `tools/positions.ts`: a build's moves and node counts over a position file.
 - `tools/toolchains.sh` and `tools/toolchains.txt`: the pinned toolchains.
 - `tools/vendor.ts`: copies the host into another repo.
