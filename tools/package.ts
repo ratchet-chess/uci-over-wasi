@@ -4,8 +4,9 @@
  * Packages a checked adapted engine build into `<out>/<id>/` with:
  *   <id>.wasm           the WASI module, renamed from `pin`'s `module=` to the folder id
  *   <id>.meta.json      public EngineMeta provenance built by tools/meta.ts
- *   <id>-LICENSE.txt    upstream copyright/license notice (and GPL text for GPL engines, after another license file),
- *                       then the folder's NOTICE if it has one, then SIMDe's if the build used it
+ *   <id>-LICENSE.txt    upstream copyright/license notice, or the folder's LICENSE where the tree has none (and GPL
+ *                       text for GPL engines, after another license file), then the folder's NOTICE if it has one,
+ *                       then SIMDe's if the build used it
  *   <id>-source.tar.gz  Corresponding Source archive for GPL/LGPL/AGPL engines, without prebuilt binaries
  *   SHA256SUMS          sha256 digests for all packaged files
  *
@@ -146,7 +147,10 @@ const explicitLicense = opt("--license-file") ? resolve(opt("--license-file")!) 
 if (explicitLicense && !existsSync(explicitLicense)) {
   throw new Error(`--license-file not found: ${explicitLicense}`);
 }
-const foundLicense = explicitLicense ?? findUpstreamLicense(treeDir);
+// a folder's LICENSE quotes the engine's terms where its tree has no license file, such as terms stated in a header
+const folderLicense = join(absFolder, "LICENSE");
+const foundLicense =
+  explicitLicense ?? findUpstreamLicense(treeDir) ?? (existsSync(folderLicense) ? folderLicense : undefined);
 let licenseBody: string;
 if (foundLicense) {
   licenseBody = readFileSync(foundLicense, "utf8");
