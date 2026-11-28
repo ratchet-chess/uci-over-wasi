@@ -54,7 +54,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=$(git rev-parse HEAD~1)
-          folders=$(git diff --name-only "$BASE"...HEAD -- adapted/ | cut -d/ -f1-2 | sort -u | while read -r f; do if [ -f "$f/pin" ]; then printf '%s\n' "$f"; fi; done)
+          # a folder whose meta.json alone changed is not built: that file reaches no build, and the check job's
+          # meta --all --check covers it
+          folders=$(git diff --name-only "$BASE"...HEAD -- adapted/ | grep -v '/meta\.json$' | cut -d/ -f1-2 | sort -u | while read -r f; do if [ -f "$f/pin" ]; then printf '%s\n' "$f"; fi; done)
           {
             echo "folders<<EOF"
             printf '%s\n' "$folders"
