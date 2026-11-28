@@ -62,7 +62,8 @@ tools/adapted.sh check adapted/<folder>                   # both builds, their c
 - **Never weaken a comparison or a check to pass an engine.** Report the engine that cannot pass, with the output.
 - **A patch belongs to one version.** Do not expect one version's edits to apply to the next.
 - **A build script names no machine path.** It uses what `tools/adapted.sh` exports.
-- **The native build does not depend on the machine's processor.** Give it a fixed architecture.
+- **The native build does not depend on the machine's processor or the compiler's default.** Give it a fixed architecture,
+  and give one to every tool a build compiles natively whose output reaches the module.
 
 ## Running tools
 

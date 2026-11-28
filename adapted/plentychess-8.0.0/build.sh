@@ -9,10 +9,12 @@ if [ "$kind" = native ]; then
   exit 0
 fi
 # The module: the Makefile's flags for its ssse3 architecture, compiled by hand, because its build runs the tool it
-# builds. That tool lays the net out for the SSSE3 path, built natively for the same architecture.
+# builds. That tool lays the net out for the SSSE3 path, built natively for the same architecture. Its layout follows
+# the x86 macros the compiler defines, so the tool's architecture is pinned: a compiler whose default turns on AVX2
+# lays the net out for AVX2, and the module then searches other nodes.
 cd "$tree"
 make -C tools clean
-make -C tools arch=ssse3 CXX=g++
+make -C tools arch=ssse3 CXX=g++ CXXFLAGS_EXTRA="-march=x86-64 -mssse3"
 ./tools/process_net false "$state/0178r.bin" "$state/processed.bin"
 # The engine's SSSE3 path, compiled to WebAssembly SIMD: ARCH_X86 and the __SSE*__ macros select it, and SIMDe, which
 # fetch.sh left, stands in for immintrin.h and xmmintrin.h. SIMDe reads x86 feature macros only on an x86 target.
