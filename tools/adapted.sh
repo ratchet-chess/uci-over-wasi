@@ -27,9 +27,9 @@
 #
 # A build sees WASI_SDK; CC_WASI and CXX_WASI, its compilers for the module; HELPER, the helper's folder;
 # HELPER_O, the C helper's object; WRAP, the link flag that makes a missed thread start fail; RUST_NIGHTLY, the
-# folder of the dated nightly Rust, which a build puts on PATH where it needs one; and JOBS. A module
-# with threads (docs/uci-over-wasi.md § Threads) uses CC_WASI_THREADS, CXX_WASI_THREADS, HELPER_O_THREADS and
-# THREADS_LINK, its link flags but the memory's maximum, and no WRAP.
+# folder of the dated nightly Rust, and ZIG_0_17, the folder of the second Zig, which a build puts on PATH where it
+# needs one; and JOBS. A module with threads (docs/uci-over-wasi.md § Threads) uses CC_WASI_THREADS,
+# CXX_WASI_THREADS, HELPER_O_THREADS and THREADS_LINK, its link flags but the memory's maximum, and no WRAP.
 # The toolchains come from tools/toolchains.sh unless WASI_SDK is already set. State is in tmp/adapted/.
 # The compilers record the checkout's path as /uci-over-wasi: CC_WASI and CXX_WASI through -ffile-prefix-map, rustc
 # through RUSTC_WRAPPER (tools/rustc-remap.sh), Go through GOFLAGS=-trimpath, so a module is the same file in any
