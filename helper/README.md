@@ -64,9 +64,15 @@ return before it. Each file's header has the rules in full.
   (§ The declaration). The pinned wasi-sdk emits the legacy form, `try` and `catch`, which every browser has.
   `-mllvm -wasm-use-legacy-eh=false` emits the exnref form, `try_table`, which Safari has only from 18.4.
 - **C++ exceptions.** Build with `-fno-exceptions` where the engine throws nothing. A throw that nothing catches
-  ends the engine either way: put `std::abort()` in its place under the guard (Koivisto 9.0).
+  ends the engine either way: put `std::abort()` in its place under the guard (Koivisto 9.0). Where it catches what
+  it throws, build with `-fwasm-exceptions` and link `-lunwind`; the module then declares
+  `requires=exception-handling` (Topple 0.8.1).
 - **Code that only g++ accepts.** clang finds some comparisons ambiguous among C++20's rewritten operators, where
   g++ takes a member. Add the exact overload under the guard (Clover 9.1).
+- **No common symbols.** A wasm object has none, so `-fcommon` does not merge a global that a header defines. Under
+  the guard, declare it `extern` in the header and define it in one file (Xiphos 0.6).
+- **A dependency the engine's build downloads,** such as CMake's `FetchContent`. Its `fetch.sh` gets it at the
+  pinned commit, into the tree where the build puts it, so the edits can patch it (Topple 0.8.1).
 - **Memory never shrinks.** Free the old hash table before allocating its replacement. In Go, also
   run the collector first.
 - **A net compiled in through incbin.** incbin's assembler block has no WebAssembly form. Use C23 `#embed`
@@ -161,4 +167,6 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
 - **An engine whose play depends on its standard library** is the exception. `std::sort` orders equal
   scores differently under libstdc++ and libc++, so such a module differs from its native build. Its gate
   is a throwaway pair: the native and the wasm build agree once `std::stable_sort` is patched into both.
-  The shipped module keeps the engine's own code.
+  The shipped module keeps the engine's own code. Hash keys from the C library's `rand()` are another such
+  dependency, and keys seeded by the clock differ from run to run: that gate gives both builds keys from a fixed
+  seed and a generator of their own (Xiphos 0.6).
