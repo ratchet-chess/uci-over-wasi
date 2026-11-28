@@ -21,7 +21,7 @@ simd="-msimd128 -D__SSE__ -D__SSE2__ -D__SSE3__ -D__SSSE3__ -D__SSE4_1__ -D__SSE
   -DSIMDE_FLOAT16_API=SIMDE_FLOAT16_API_PORTABLE"
 flags="-O3 -DNDEBUG -Wall -Wextra -Wshadow -Wno-missing-field-initializers -Wno-deprecated-declarations
   -Wno-ignored-attributes -I. -std=c++20 -fno-exceptions -ffp-contract=off"
-g++ $flags $defines tools/verbatim.cpp -o "$state/verbatim"
+g++ $flags -march=x86-64-v2 $defines tools/verbatim.cpp -o "$state/verbatim"
 "$state/verbatim" "$state/150521a9.nn" "$state/verbatim.nn"
 sources="main.cpp chessboard/board_state.cpp chessboard/game_state.cpp evaluation/evaluate.cpp movegen/move.cpp
   movegen/movegen.cpp network/network.cpp numa/numa.cpp search/cuckoo.cpp search/data.cpp search/history.cpp
