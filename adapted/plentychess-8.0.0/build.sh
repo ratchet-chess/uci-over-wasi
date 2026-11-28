@@ -4,8 +4,9 @@ set -eu
 kind=$1 tree=$2 out=$3 state=$PWD
 if [ "$kind" = native ]; then
   # The Makefile's build for its avx2 architecture, a fixed one, with the net that fetch.sh left. Its AVX2, FMA, SSSE3
-  # and generic paths search the same nodes.
-  make -C "$tree" -j"$JOBS" arch=avx2 EVALFILE="$state/0178r.bin" EXE="$out" CXX=g++
+  # and generic paths search the same nodes. The Makefile compiles Fathom's C file with CC, its g++, and no -std, so
+  # CC names gnu++17 whatever the compiler's default is.
+  make -C "$tree" -j"$JOBS" arch=avx2 EVALFILE="$state/0178r.bin" EXE="$out" CXX=g++ CC="g++ -std=gnu++17"
   exit 0
 fi
 # The module: the Makefile's flags for its ssse3 architecture, compiled by hand, because its build runs the tool it

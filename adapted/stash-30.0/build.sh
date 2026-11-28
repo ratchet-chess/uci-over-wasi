@@ -4,7 +4,8 @@ set -eu
 kind=$1 tree=$2 out=$3
 # ARCH=generic: the Makefile's default, x86-64-modern, adds x86 flags
 if [ "$kind" = native ]; then
-  make -C "$tree/src" -j"$JOBS" ARCH=generic EXE="$out"
+  # x86-64 and gnu17 under the Makefile's flags, whatever the compiler's defaults are
+  make -C "$tree/src" -j"$JOBS" CC="cc -march=x86-64 -std=gnu17" ARCH=generic EXE="$out"
 else
   # LDFLAGS on the command line replaces the Makefile's "-lpthread -lm", so it repeats them
   make -C "$tree/src" -j"$JOBS" CC="$WASI_SDK/bin/wasm32-wasip1-clang -I$HELPER" ARCH=generic EXE="$out" \

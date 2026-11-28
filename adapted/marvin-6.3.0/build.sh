@@ -3,8 +3,9 @@
 set -eu
 kind=$1 tree=$2 out=$3
 if [ "$kind" = native ]; then
-  # CC=gcc: the Makefile names clang, and the other native builds here need only gcc
-  make -C "$tree" -j"$JOBS" arch=x86-64-modern CC=gcc EXEFILE="$out"
+  # CC=gcc: the Makefile names clang, and the other native builds here need only gcc; x86-64 under the Makefile's
+  # flags, and gnu17, whatever the compiler's defaults are
+  make -C "$tree" -j"$JOBS" arch=x86-64-modern CC="gcc -march=x86-64 -std=gnu17" EXEFILE="$out"
 else
   # The Makefile is not used: it adds x86 flags, -flto, -lpthread and Fathom's tbprobe.c.
   # setjmp and longjmp, the search's abort, need wasm exception handling.

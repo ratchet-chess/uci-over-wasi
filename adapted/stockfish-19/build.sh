@@ -5,8 +5,10 @@ kind=$1 tree=$2 out=$3 state=$PWD
 # the net that fetch.sh left, compiled in as Stockfish's default net
 cp "$state/nn-1a298aa575a0.nnue" "$tree/nn-1a298aa575a0.nnue"
 if [ "$kind" = native ]; then
-  # The Makefile's plain build for a fixed architecture; its build target runs a script outside src/ to get the net.
-  make -C "$tree" -j"$JOBS" all ARCH=x86-64-avx2 COMP=gcc EXE="$out"
+  # The Makefile's plain build for a fixed architecture, on x86-64 under its flags whatever the compiler's default is;
+  # its build target runs a script outside src/ to get the net.
+  make -C "$tree" -j"$JOBS" all ARCH=x86-64-avx2 COMP=gcc EXTRACXXFLAGS=-march=x86-64 EXTRALDFLAGS=-march=x86-64 \
+    EXE="$out"
   exit 0
 fi
 # The module follows the Makefile's wasm32 architecture, which is for Emscripten: the SSE4.1 path with its few

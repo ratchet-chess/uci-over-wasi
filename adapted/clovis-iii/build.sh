@@ -5,7 +5,8 @@ kind=$1 tree=$2 out=$3
 if [ "$kind" = native ]; then
   # The Makefile's flags without -Werror, which stops a current gcc. The sources use uint8_t without <cstdint>,
   # which a current libstdc++ no longer includes for them.
-  make -C "$tree" -j"$JOBS" CXXFLAGS="-std=c++17 -O3 -fopenmp -flto -include cstdint"
+  # x86-64 whatever the compiler's default is.
+  make -C "$tree" -j"$JOBS" CXXFLAGS="-std=c++17 -O3 -fopenmp -flto -include cstdint -march=x86-64"
   cp "$tree/build/Clovis" "$out"
 else
   # The Makefile is not used: its -fopenmp serves only the tuner, and wasi-sdk has no OpenMP.

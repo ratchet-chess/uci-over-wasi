@@ -11,8 +11,9 @@ defs="-DCONFIGURATION_FINAL -DCAISSA_VERSION=\"2.0\" -DCAISSA_EVALFILE=\"$state/
 flags="-std=c++20 -O3 -flto -fno-rtti -Wall -Wextra -Wno-unused-function -Wno-multichar -Wno-switch -Wno-attributes
   -Wno-missing-field-initializers -Wno-unused-const-variable -Wno-deprecated-declarations"
 if [ "$kind" = native ]; then
-  # CMake's x64-avx2 architecture: a fixed one. Its AVX2 path searches the same nodes as the 128-bit path.
-  g++ $flags $defs -DARCHITECTURE_X64 -DUSE_SSE -DUSE_SSE2 -DUSE_SSE4 -DUSE_POPCNT -DUSE_AVX -DUSE_AVX2 -mavx -mfma -mavx2 \
+  # CMake's x64-avx2 architecture, on x86-64 under its flags whatever the compiler's default is. Its AVX2 path
+  # searches the same nodes as the 128-bit path.
+  g++ -march=x86-64 $flags $defs -DARCHITECTURE_X64 -DUSE_SSE -DUSE_SSE2 -DUSE_SSE4 -DUSE_POPCNT -DUSE_AVX -DUSE_AVX2 -mavx -mfma -mavx2 \
     $sources -lpthread -o "$out"
 else
   # The engine's portable path, which clang vectorizes with -msimd128: its SSE4 path through SIMDe was the slower one,

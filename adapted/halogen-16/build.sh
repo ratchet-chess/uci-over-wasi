@@ -4,8 +4,9 @@ set -eu
 kind=$1 tree=$2 out=$3 state=$PWD
 if [ "$kind" = native ]; then
   # The Makefile's release build for its avx2 architecture, a fixed one, with the net that fetch.sh left. Its AVX2,
-  # SSE4 and portable paths search the same nodes.
-  make -C "$tree/src" -j"$JOBS" release ARCH=avx2 EVALFILE="$state/150521a9.nn" CXX=g++
+  # SSE4 and portable paths search the same nodes. The architecture's flags are -m flags alone, so x86-64 sits under
+  # them whatever the compiler's default is.
+  make -C "$tree/src" -j"$JOBS" release ARCH=avx2 EVALFILE="$state/150521a9.nn" CXX="g++ -march=x86-64"
   cp "$tree/bin/Halogen-avx2" "$out"
   exit 0
 fi

@@ -3,8 +3,9 @@
 set -eu
 kind=$1 tree=$2 out=$3
 if [ "$kind" = native ]; then
-  # the plain build, which adds no -march; profile-build would run the engine to train the build
-  make -C "$tree" -j"$JOBS" build ARCH=x86-64-modern EXE="$out"
+  # the plain build, which adds no -march of its own, on x86-64 whatever the compiler's default is; profile-build
+  # would run the engine to train the build
+  make -C "$tree" -j"$JOBS" build ARCH=x86-64-modern EXTRACXXFLAGS=-march=x86-64 EXTRALDFLAGS=-march=x86-64 EXE="$out"
 else
   # The Makefile is not used: it has no architecture for a module, and its link adds -lpthread.
   cd "$tree"

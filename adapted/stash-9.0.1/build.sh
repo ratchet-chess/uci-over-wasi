@@ -3,8 +3,8 @@
 set -eu
 kind=$1 tree=$2 out=$3
 if [ "$kind" = native ]; then
-  # no ARCH: the Makefile then adds no machine flags
-  make -C "$tree" -j"$JOBS" NAME="$out"
+  # no ARCH: the Makefile then adds no machine flags; x86-64 and gnu17, whatever the compiler's defaults are
+  make -C "$tree" -j"$JOBS" CC="cc -march=x86-64 -std=gnu17" NAME="$out"
 else
   # -include stdlib.h: the sources call atoi, malloc and free without <stdlib.h>, which glibc's headers
   # include for them and wasi-libc's do not

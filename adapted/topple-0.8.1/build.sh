@@ -10,8 +10,9 @@ sources="board.cpp bb.cpp hash.cpp movegen.cpp movesort.cpp eval.cpp pawns.cpp s
 flags="-O3 -DNDEBUG -flto -I$tree/syzygy -I$fathom"
 cd "$tree"
 if [ "$kind" = native ]; then
-  # The release's popcnt target, nehalem: a fixed architecture in place of -march=native
-  gcc $flags -march=nehalem -c "$fathom/tbprobe.c" -o "$state/tbprobe.o"
+  # The release's popcnt target, nehalem: a fixed architecture in place of -march=native. Fathom's C file at
+  # gnu17, whatever the compiler's default is.
+  gcc -std=gnu17 $flags -march=nehalem -c "$fathom/tbprobe.c" -o "$state/tbprobe.o"
   g++ -std=c++17 $flags -march=nehalem -DTOPPLE_VER=\"0.8.1\" $sources "$state/tbprobe.o" -pthread -o "$out"
 else
   # Fathom's mmap is wasi-libc's emulation; a module opens no tablebase file. The engine parses its input with C++
