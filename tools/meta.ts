@@ -119,9 +119,12 @@ const LEAK_PATTERNS = [/<artifacts>/i, /\/mnt\//, /\/home\//, /\/work\//, /downl
 /** this repo's public home, which a package's sources link to */
 export const REPO_URL = "https://github.com/ratchet-chess/uci-over-wasi";
 
-/** the adapted folder `id` at its release tag, which is named after the folder, so a release links to the tree it was built from */
-export function adaptationUrl(id: string): string {
-  return `${REPO_URL}/tree/${id}/adapted/${id}`;
+/**
+ * The adapted folder `id` at the release tag `tag`, so a release links to the tree it was built from. A first
+ * release's tag is the folder id; a revision's is `<id>-r<N>` (tools/release.ts).
+ */
+export function adaptationUrl(id: string, tag: string = id): string {
+  return `${REPO_URL}/tree/${tag}/adapted/${id}`;
 }
 
 /** reads an adapted folder's `pin` file (shell assignments) and throws for a missing or malformed field */
@@ -311,11 +314,16 @@ function checkCpwKeys(root: string, meta: EngineMeta, slug: string): boolean {
 /**
  * The public metadata of the adapted engine in `folder`, from its pin and its meta.json. Throws for an invalid
  * sidecar, an unknown CPW key, or a private path in the result. `cpwChecked` is whether the CPW keys were
- * checked against `vendor/cpw/pages` under `repoRoot`, which is this repo by default.
+ * checked against `vendor/cpw/pages` under `repoRoot`, which is this repo by default. `tag` is the release tag
+ * the adaptation link names, the folder id by default.
  *
  *   const { meta } = buildAdaptedMeta("adapted/stockfish-10");
  */
-export function buildAdaptedMeta(folder: string, repoRoot?: string): { meta: EngineMeta; cpwChecked: boolean } {
+export function buildAdaptedMeta(
+  folder: string,
+  repoRoot?: string,
+  tag?: string,
+): { meta: EngineMeta; cpwChecked: boolean } {
   const abs = resolve(folder);
   const root = repoRoot ? resolve(repoRoot) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const slug = basename(abs);
@@ -367,7 +375,7 @@ export function buildAdaptedMeta(folder: string, repoRoot?: string): { meta: Eng
       },
       {
         label: `ratchet-chess/uci-over-wasi (adapted/${slug})`,
-        url: adaptationUrl(slug),
+        url: adaptationUrl(slug, tag),
         role: "source",
         note: "UCI over WASI adaptation patches and build script",
       },

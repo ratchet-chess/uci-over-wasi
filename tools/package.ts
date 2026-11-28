@@ -9,7 +9,10 @@
  *   <id>-source.tar.gz  Corresponding Source archive for GPL/LGPL/AGPL engines, without prebuilt binaries
  *   SHA256SUMS          sha256 digests for all packaged files
  *
- *   bun tools/package.ts adapted/stockfish-10 [--wasm <path>] [--tree <dir>] [--license-file <path>] [--out tmp/dist] [--no-source]
+ *   bun tools/package.ts adapted/stockfish-10 [--wasm <path>] [--tree <dir>] [--license-file <path>] [--out tmp/dist] [--no-source] [--tag <tag>]
+ *
+ * --tag names the release tag the adaptation links point at: the folder id (the default), or a revision's
+ * `<id>-r<N>`.
  *
  * Run `tools/adapted.sh check adapted/<folder>` first unless passing `--wasm <path>`.
  */
@@ -90,14 +93,14 @@ function sha256(path: string): string {
 
 function usage(): never {
   console.error(
-    "usage: bun tools/package.ts <adapted/folder> [--wasm <path>] [--tree <dir>] [--license-file <path>] [--out <dir>] [--no-source]",
+    "usage: bun tools/package.ts <adapted/folder> [--wasm <path>] [--tree <dir>] [--license-file <path>] [--out <dir>] [--no-source] [--tag <tag>]",
   );
   process.exit(2);
 }
 
 const args = process.argv.slice(2);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const valueFlags = new Set(["--wasm", "--tree", "--license-file", "--out"]);
+const valueFlags = new Set(["--wasm", "--tree", "--license-file", "--out", "--tag"]);
 const opt = (flag: string): string | undefined => {
   const idx = args.indexOf(flag);
   if (idx < 0) return undefined;
@@ -128,7 +131,9 @@ if (wasmBytes.length < 4 || wasmBytes[0] !== 0x00 || wasmBytes[1] !== 0x61 || wa
   throw new Error(`${wasmSrc} is not a WebAssembly module`);
 }
 
-const { meta } = buildAdaptedMeta(absFolder, root);
+const tag = opt("--tag") ?? id;
+if (tag !== id && !tag.startsWith(`${id}-r`)) throw new Error(`--tag ${tag} is not a release tag of ${id}`);
+const { meta } = buildAdaptedMeta(absFolder, root, tag);
 const metaJson = `${JSON.stringify(meta, null, 2)}\n`;
 
 // Resolve upstream license notice
@@ -215,7 +220,7 @@ const licenseHeader = [
   `Engine: ${id}`,
   `Upstream: ${pin.url} (commit ${pin.commit})`,
   `License: ${pin.license}`,
-  `Adaptation: ${adaptationUrl(id)}`,
+  `Adaptation: ${adaptationUrl(id, tag)}`,
   "",
   "---",
   "",

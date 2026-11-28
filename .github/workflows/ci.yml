@@ -82,4 +82,6 @@ jobs:
             echo "== $folder"
             tools/adapted.sh fetch "$folder"
             tools/adapted.sh check "$folder"
+            # a warning when the module is not the one the folder's latest release holds
+            bun tools/release.ts compare "$folder"
           done
