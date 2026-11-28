@@ -1,0 +1,235 @@
+diff -ruN a/Source/cplus.c b/Source/cplus.c
+--- a/Source/cplus.c
++++ b/Source/cplus.c
+@@ -29,7 +29,11 @@
+ #include <string.h>
+ #include <time.h>
+ 
+-#if defined(_WIN32)
++#if defined(__wasi__)
++ // UCI over WASI: the wall clock is wasi-libc's; a module starts no thread, so alarms are polled (alarmPoll)
++ #include <errno.h>
++ #include <sys/time.h>
++#elif defined(_WIN32)
+  #include <windows.h>
+  #include <process.h>
+  #include <sys/timeb.h>
+@@ -127,7 +131,7 @@
+ }
+ #endif
+ 
+-#if defined(POSIX)
++#if defined(POSIX) || defined(__wasi__)
+ double xTime(void)
+ {
+         struct timeval tv;
+@@ -456,6 +460,50 @@
+ }
+ #endif
+ 
++/*----------------------------------------------------------------------+
++ |      Alarms (WASI)                                                   |
++ +----------------------------------------------------------------------*/
++#if defined(__wasi__)
++
++// UCI over WASI: an alarm is a deadline, and the search's periodic check runs alarmPoll in place of its thread
++struct alarmHandle {
++        double deadline;
++        thread_fn *function;
++        void *data;
++};
++
++static xAlarm_t pendingAlarm;
++
++xAlarm_t setAlarm(double delay, thread_fn *function, void *data)
++{
++        struct alarmHandle *alarm = malloc(sizeof(*alarm));
++        if (!alarm) xAbort(errno, "malloc");
++        alarm->deadline = xTime() + delay;
++        alarm->function = function;
++        alarm->data = data;
++        pendingAlarm = alarm;
++        return alarm;
++}
++
++void clearAlarm(xAlarm_t alarm)
++{
++        if (alarm == null)
++                return;
++        if (pendingAlarm == alarm)
++                pendingAlarm = null;
++        free(alarm);
++}
++
++void alarmPoll(void)
++{
++        if (pendingAlarm && xTime() >= pendingAlarm->deadline) {
++                xAlarm_t alarm = pendingAlarm;
++                pendingAlarm = null;
++                alarm->function(alarm->data);
++        }
++}
++#endif
++
+ /*----------------------------------------------------------------------+
+  |                                                                      |
+  +----------------------------------------------------------------------*/
+diff -ruN a/Source/cplus.h b/Source/cplus.h
+--- a/Source/cplus.h
++++ b/Source/cplus.h
+@@ -197,6 +197,10 @@
+ typedef struct alarmHandle *xAlarm_t;
+ xAlarm_t setAlarm(double delay, thread_fn *function, void *data);
+ void clearAlarm(xAlarm_t alarm);
++#ifdef __wasi__
++// UCI over WASI: runs an alarm whose deadline has passed, where its thread would have
++void alarmPoll(void);
++#endif
+ 
+ /*----------------------------------------------------------------------+
+  |                                                                      |
+diff -ruN a/Source/search.c b/Source/search.c
+--- a/Source/search.c
++++ b/Source/search.c
+@@ -39,6 +39,9 @@
+ // Own interface
+ #include "Board.h"
+ #include "Engine.h"
++#ifdef __wasi__
++#include "uci.h"
++#endif
+ 
+ /*----------------------------------------------------------------------+
+  |      Definitions                                                     |
+@@ -278,6 +281,11 @@
+         self->nodeCount++;
+         if (repetition(self)) return drawScore(self);
+         if (depth == 0) return qSearch(self, alpha); // TODO: we can put horizon stuff here
++#ifdef __wasi__
++        // UCI over WASI: the search runs on the UCI thread, so it hears its input and its alarm here
++        if ((self->nodeCount & 1023) == 0)
++                uciPoll(self);
++#endif
+         if (self->nodeCount >= self->target.nodeCount || PyErr_CheckSignals() == -1)
+                 longjmp(self->abortTarget, 1); // Raise abort
+ 
+diff -ruN a/Source/uci.c b/Source/uci.c
+--- a/Source/uci.c
++++ b/Source/uci.c
+@@ -30,6 +30,9 @@
+ 
+ // C extension
+ #include "cplus.h"
++#ifdef __wasi__
++#include "uci_wasi.h"
++#endif
+ 
+ // Own interface
+ #include "Board.h"
+@@ -150,6 +153,52 @@
+ )
+ #define skipOtherTokens() Statement( while(*line != '\0') skipOneToken("Option"); )
+ 
++#ifdef __wasi__
++/*
++ *  UCI over WASI: the helper owns stdin. Its line comes without its line feed, which the scanner
++ *  needs after a last token, so the feed is put back.
++ */
++static int wasiReadLine(charList *lineBuffer)
++{
++        const char *text = uci_getline();
++        if (text == null)
++                return 0;
++        lineBuffer->len = 0;
++        for (const char *c = text; *c; c++)
++                pushList(*lineBuffer, *c);
++        pushList(*lineBuffer, '\n');
++        pushList(*lineBuffer, '\0');
++        return lineBuffer->len-1;
++}
++
++// UCI over WASI: what the native UCI loop does for a stop or a ponderhit while the search thread runs
++static void wasiHeard(Engine_t self, int heard)
++{
++        if (heard & UCI_STOP) {
++                self->pondering = false;
++                abortSearch(self);
++        }
++        if (heard & UCI_PONDERHIT) {
++                if (self->pondering)
++                        self->alarmHandle = setAlarm(self->target.maxTime, abortSearch, self);
++                self->pondering = false;
++        }
++}
++
++/*
++ *  UCI over WASI: the search's periodic check. A ponder or infinite search, or a go with no limit the
++ *  search acts on (no clock, movetime, depth, nodes or mate), is unbounded.
++ */
++void uciPoll(Engine_t self)
++{
++        alarmPoll();
++        bool noLimit = self->target.maxTime <= 0.0 && self->target.depth >= maxDepth
++                    && self->target.nodeCount == maxLongLong
++                    && self->target.scores.v[0] == minMate && self->target.scores.v[1] == maxMate;
++        wasiHeard(self, uci_poll(self->pondering || noLimit));
++}
++#endif
++
+ /*----------------------------------------------------------------------+
+  |      uciMain                                                         |
+  +----------------------------------------------------------------------*/
+@@ -165,7 +214,12 @@
+         xThread_t searchThread = null;
+ 
+         // Process commands
++#ifdef __wasi__
++        // UCI over WASI: lines come from the helper
++        while (wasiReadLine(&lineBuffer) != 0) {
++#else
+         while (readLine(stdin, &lineBuffer) != 0) {
++#endif
+                 char *line = lineBuffer.v;
+                 if (debug) printf("info string input %s", line);
+ 
+@@ -406,14 +460,26 @@
+ {
+         Engine_t self = args;
+         rootSearch(self);
++#ifdef __wasi__
++        // UCI over WASI: a finished ponder or infinite search waits in the helper for its stop or ponderhit
++        while (self->pondering)
++                wasiHeard(self, uci_wait());
++#else
+         while (self->pondering)
+                 pass; // TODO: change into a sempahore
++#endif
+         uciBestMove(self);
+ }
+ 
+ static xThread_t startSearch(Engine_t args)
+ {
++#ifdef __wasi__
++        // UCI over WASI: a module starts no thread, so the search runs here, on the UCI thread
++        searchThreadStart(args);
++        return null;
++#else
+         return createThread(searchThreadStart, args);
++#endif
+ }
+ 
+ static xThread_t stopSearch(Engine_t self, xThread_t searchThread)
+diff -ruN a/Source/uci.h b/Source/uci.h
+--- a/Source/uci.h
++++ b/Source/uci.h
+@@ -1,6 +1,10 @@
+ 
+ searchInfo_fn uciSearchInfo;
+ void uciMain(Engine_t self);
++#ifdef __wasi__
++// UCI over WASI: the search's input check, for the UCI loop's stop and ponderhit
++void uciPoll(Engine_t self);
++#endif
+ 
+ void uciBenchmark(Engine_t self, double time, int bestOf);
+ void uciMoves(Board_t self, int depth);
