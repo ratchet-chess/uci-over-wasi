@@ -1,0 +1,93 @@
+{
+  "name": "Trinket",
+  "version": "3.5.0",
+  "date": "2024-07-24",
+  "year": 2024,
+  "originalAuthors": [
+    "DkeRee"
+  ],
+  "originalLanguage": "Rust",
+  "upstreamTag": "V3.5.0",
+  "blurb": "Trinket 3.5.0 is the July 2024 release of DkeRee's GPL-licensed Rust UCI chess engine, first released in 2022, built on the cozy-chess move generator. It pairs aspiration-window PVS with mate distance pruning, check and king-pawn-endgame extensions, internal iterative deepening and reductions, reverse futility pruning, null-move pruning, late-move and history pruning, and late-move reductions adjusted by history, under-promotions and passed pawns, with hash, SEE, killer, counter-move and history move ordering, and a tapered piece-square evaluation with mobility, rook files and passed pawns, tuned by Texel's method. Adapted to UCI over WASI with its engine and timer threads' work on the UCI thread and the poll helper in its search.",
+  "fidelityNotes": "Single-threaded wasm32-wasip1 build on the Rust poll helper: the engine thread's commands handled on the UCI thread, the timer thread's deadline checked by the search when it polls; the portable code with WebAssembly SIMD on, with the bench's node count equal to the native x86-64-v3 build's. The tag's Cargo.lock names the crate 4.0.0 where its manifest says 3.5.0, and is given the manifest's version so the build stays locked. Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Bitboards",
+      "label": "Bitboards",
+      "group": "Board",
+      "implementation": "Bitboards and legal move generation from the cozy-chess crate."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS & Aspiration Windows",
+      "group": "Search",
+      "implementation": "Iterative deepening PVS with an aspiration window that doubles on failure."
+    },
+    {
+      "key": "Mate_Distance_Pruning",
+      "label": "Mate Distance Pruning",
+      "group": "Search",
+      "implementation": "Mate distance pruning before the hash probe."
+    },
+    {
+      "key": "Check_Extensions",
+      "label": "Check & Pawn Endgame Extensions",
+      "group": "Search",
+      "implementation": "Extends checks, and a move into a king and pawn endgame."
+    },
+    {
+      "key": "Internal_Iterative_Deepening",
+      "label": "IID & IIR",
+      "group": "Search",
+      "implementation": "Internal iterative deepening on the PV, and a one-ply reduction elsewhere, where the hash table has no move."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Reverse Futility Pruning",
+      "group": "Search",
+      "implementation": "Returns the static eval at shallow depths out of check when it beats beta by a margin."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "Null move with a depth-based reduction, where the side has material besides pawns."
+    },
+    {
+      "key": "Futility_Pruning#Move_Count_Based_Pruning",
+      "label": "Late-Move & History Pruning",
+      "group": "Search",
+      "implementation": "Late quiet moves and quiet moves with poor history skipped at low depths off the PV."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table-driven reductions adjusted by history, less on the PV, more for under-promotions, and for an advanced pawn on the PV one less if passed and one more if not; none for killers, counter moves or in check."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures in leaf nodes, with losing ones found by SEE skipped."
+    },
+    {
+      "key": "History_Heuristic",
+      "label": "History, Killers & Countermoves",
+      "group": "Ordering",
+      "implementation": "The hash move, then captures by SEE, then killer moves, counter moves and quiet history."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Lockless slots of two atomic words, the key stored XOR the data."
+    },
+    {
+      "key": "Texel's_Tuning_Method",
+      "label": "Texel-Tuned Tapered Eval",
+      "group": "Evaluation",
+      "implementation": "Tapered piece weights and piece-square tables with tempo, mobility, rook files and passed pawns, tuned by Texel's method on lichess-big3-resolved."
+    }
+  ]
+}
