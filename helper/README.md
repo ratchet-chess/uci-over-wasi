@@ -158,7 +158,8 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
 ## Checking an adapted engine
 
 - **`bun tools/wasi-check.ts <module.wasm>`** checks the module's handling of input during a search.
-  `--bench <nodes>` also runs the engine's bench from the command line and looks for that node count.
+  `--bench <nodes>` also runs the engine's bench from the command line and looks for that node count on a line
+  that names nodes.
 - **The adapted engine's node counts equal the native build's.** A difference is a bug in the edits.
 - **Compare the engine's full bench where it has one and the check's time allows it.** A position file comes
   second: a fixed-depth suite can match native while the full bench differs, as a float layer left unfused does.

@@ -166,6 +166,16 @@ export type Inspection = {
   refusal?: string;
 };
 
+/**
+ * Whether a bench's output states `nodes` as its node count: the number on a line that names nodes, with no digit
+ * beside it. A stray number elsewhere, such as a 0 on another line, does not count.
+ */
+export function benchPrintsNodes(output: string, nodes: string): boolean {
+  const escaped = nodes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const count = new RegExp(`(^|\\D)${escaped}(\\D|$)`);
+  return output.split("\n").some((line) => /node/i.test(line) && count.test(line));
+}
+
 /** reads a module's declaration, features, and whether this host can run it */
 export function inspectModule(wasm: Uint8Array, canSpawn: boolean, opts?: { threadCount?: string }): Inspection {
   const declaration = declarationOf(wasm);
@@ -272,14 +282,12 @@ export async function runChecks(
 
   const bench = async (): Promise<string> => {
     if (!benchNodes) return "skipped: no --bench";
-    const escaped = benchNodes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp(`(^|\\D)${escaped}(\\D|$)`);
     for (const open of [false, true]) {
       const run = spawnRun(benchArgs);
       if (!open) run.end();
       await run.exit(BENCH_MS);
-      if (!pattern.test(run.output())) {
-        throw new Error(`no ${benchNodes} in the bench output with stdin ${open ? "open" : "at its end"}: ${run.output().trim().split("\n").slice(-2).join(" | ")}`);
+      if (!benchPrintsNodes(run.output(), benchNodes)) {
+        throw new Error(`no ${benchNodes} on a line naming nodes in the bench output with stdin ${open ? "open" : "at its end"}: ${run.output().trim().split("\n").slice(-2).join(" | ")}`);
       }
     }
     return `${benchNodes} nodes with stdin at its end and open`;

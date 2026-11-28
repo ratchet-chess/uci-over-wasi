@@ -11,7 +11,8 @@
 #   dir              the folder of that repo that edits.patch applies to (default .)
 #   license          the engine's license, which this folder's files are under
 #   module           the module's file name
-#   compare          bench: both builds print `nodes` for the command line `bench_args` (default bench)
+#   compare          bench: both builds print `nodes` on a line that names nodes, for the command line `bench_args`
+#                    (default bench)
 #                    positions: both builds give the same moves and node counts over positions.txt, each position
 #                    in a fresh process, searched by `go`, the go command's arguments (tools/positions.ts)
 #   gate             a patch in this folder, for an engine whose comparison depends on something besides its search:
@@ -105,8 +106,9 @@ case "$cmd" in
       bench)
         # $bench_args is split into words on purpose
         "$work/out/native" $bench_args < /dev/null > "$work/out/native-bench.txt" 2>&1 || true
-        grep -qE "(^|[^0-9])$nodes([^0-9]|$)" "$work/out/native-bench.txt" \
-          || { tail -5 "$work/out/native-bench.txt" >&2; echo "the native build's bench does not print $nodes" >&2; exit 1; }
+        # the count on a line that names nodes, as the checker matches the module's
+        grep -i node "$work/out/native-bench.txt" | grep -qE "(^|[^0-9])$nodes([^0-9]|$)" \
+          || { tail -5 "$work/out/native-bench.txt" >&2; echo "the native build's bench prints no $nodes on a line naming nodes" >&2; exit 1; }
         echo "pass  native bench: $nodes nodes"
         exec bun "$here/tools/wasi-check.ts" "$work/out/$module" --bench "$nodes" --bench-args "$bench_args"
         ;;
