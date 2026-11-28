@@ -168,7 +168,7 @@ export function parsePin(path: string): PinFields {
 }
 
 function repoShortName(url: string): string {
-  const m = /(?:github\.com|gitlab\.com|bitbucket\.org)\/(.+?)(?:\.git)?\/?$/.exec(url);
+  const m = /(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)\/(.+?)(?:\.git)?\/?$/.exec(url);
   return m ? m[1] : url;
 }
 
@@ -177,6 +177,7 @@ function upstreamTreeUrl(url: string, commit: string): string {
   if (clean.includes("github.com/")) return `${clean}/tree/${commit}`;
   if (clean.includes("gitlab.com/")) return `${clean}/-/tree/${commit}`;
   if (clean.includes("bitbucket.org/")) return `${clean}/src/${commit}`;
+  if (clean.includes("codeberg.org/")) return `${clean}/src/commit/${commit}`;
   return clean;
 }
 
