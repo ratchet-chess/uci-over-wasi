@@ -1,0 +1,41 @@
+--- a/engine/comm.go
++++ b/engine/comm.go
+@@ -129,7 +129,7 @@
+ 	TT.Resize(DefaultTTSize, PerftEntrySize)
+ 
+ 	for {
+-		command, _ := reader.ReadString('\n')
++		command, _ := gateReader(reader).ReadString('\n')
+ 		command = strings.Replace(command, "\r\n", "\n", -1)
+ 
+ 		if strings.HasPrefix(command, "perft") {
+--- a/engine/gate_reader.go
++++ b/engine/gate_reader.go
+@@ -0,0 +1,16 @@
++package engine
++
++import "bufio"
++
++// The comparison's gate: the command loop and the UCI loop each make a buffered
++// reader over stdin, so the lines the first reader took ahead are lost when "uci"
++// starts the second, and the native build waits forever on a GUI that sends its
++// commands at once. Both loops read through the first reader instead.
++var gateStdin *bufio.Reader
++
++func gateReader(r *bufio.Reader) *bufio.Reader {
++	if gateStdin == nil {
++		gateStdin = r
++	}
++	return gateStdin
++}
+--- a/engine/uci.go
++++ b/engine/uci.go
+@@ -235,7 +235,7 @@
+ 	inter.OptionBookMoveDelay = DefaultBookMoveDelay
+ 
+ 	for {
+-		command, _ := reader.ReadString('\n')
++		command, _ := gateReader(reader).ReadString('\n')
+ 		command = strings.Replace(command, "\r\n", "\n", -1)
+ 
+ 		if command == "uci\n" {

@@ -1,0 +1,97 @@
+{
+  "date": "2022-07-20",
+  "year": 2022,
+  "originalAuthors": [
+    "Christian Dean"
+  ],
+  "originalLanguage": "Go",
+  "upstreamTag": "v8.5.5",
+  "blurb": "Blunder 8.5.5 is the July 2022 release of Christian Dean's MIT-licensed Go UCI chess engine, begun in 2021 with a design that puts readable code first. It pairs magic bitboards, aspiration-window negamax PVS, static null-move, null-move, razoring and futility pruning, internal iterative deepening, late-move pruning and reductions, check and singular extensions, and an SEE-pruned quiescence search with MVV-LVA, killer, history and counter-move ordering, and a hand-crafted tapered evaluation tuned with its own Texel tuner. Adapted to UCI over WASI with its search on the poll helper's Go file in place of its search goroutine.",
+  "fidelityNotes": "Single-threaded GOOS=wasip1 build on the poll helper's Go file, with the search on the UCI loop's goroutine in place of the goroutine go started, and the input read through the helper; the end of input is a quit. Its command loop and UCI loop each make a buffered reader over stdin, which loses lines in the native build when commands arrive together, so both builds are compared over a position file with one shared reader. No opening book file; Hash capped at 1024 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Magic bitboards for sliding attacks, with the magic numbers found at startup."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS",
+      "group": "Search",
+      "implementation": "Negamax principal variation search with iterative deepening."
+    },
+    {
+      "key": "Aspiration_Windows",
+      "label": "Aspiration Windows",
+      "group": "Search",
+      "implementation": "A window around the last iteration's score, opened fully on a fail and given more time once from depth 6."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "A reduction of 3 plus a sixth of the depth, skipped without pieces besides pawns."
+    },
+    {
+      "key": "Reverse_Futility_Pruning",
+      "label": "Static Null Move Pruning",
+      "group": "Search",
+      "implementation": "Returns the static eval less 85 per ply where it still beats beta."
+    },
+    {
+      "key": "Razoring",
+      "label": "Razoring",
+      "group": "Search",
+      "implementation": "A drop to quiescence at depth 2 and below where the eval is far under alpha."
+    },
+    {
+      "key": "Futility_Pruning",
+      "label": "Futility & Late-Move Pruning",
+      "group": "Search",
+      "implementation": "Futility pruning of quiet moves to depth 8, and late-move pruning by move count to depth 5."
+    },
+    {
+      "key": "Internal_Iterative_Deepening",
+      "label": "Internal Iterative Deepening",
+      "group": "Search",
+      "implementation": "A shallower search for a move to try first where the table has none, from depth 4."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Table-driven reductions after the fourth legal move, from depth 3."
+    },
+    {
+      "key": "Singular_Extensions",
+      "label": "Check & Singular Extensions",
+      "group": "Search",
+      "implementation": "One ply more in check, and for a table move that a reduced search finds singular."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures only, with those that lose material by SEE skipped."
+    },
+    {
+      "key": "History_Heuristic",
+      "label": "Killers, History & Counter Moves",
+      "group": "Ordering",
+      "implementation": "MVV-LVA for captures, then two killers, a counter move and a history table."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "Two-bucket entries with ages, indexed by a modulo of the Zobrist key."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Middlegame and endgame material and piece-square tables, pawn structure, mobility and king attacks, blended by phase and tuned with its Texel tuner."
+    }
+  ]
+}
