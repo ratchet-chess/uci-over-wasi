@@ -63,7 +63,10 @@ return before it. Each file's header has the rules in full.
   the link. The module then uses WebAssembly exception handling, and declares `requires=exception-handling`
   (§ The declaration). The pinned wasi-sdk emits the legacy form, `try` and `catch`, which every browser has.
   `-mllvm -wasm-use-legacy-eh=false` emits the exnref form, `try_table`, which Safari has only from 18.4.
-- **C++ exceptions.** Build with `-fno-exceptions` where the engine throws nothing.
+- **C++ exceptions.** Build with `-fno-exceptions` where the engine throws nothing. A throw that nothing catches
+  ends the engine either way: put `std::abort()` in its place under the guard (Koivisto 9.0).
+- **Code that only g++ accepts.** clang finds some comparisons ambiguous among C++20's rewritten operators, where
+  g++ takes a member. Add the exact overload under the guard (Clover 9.1).
 - **Memory never shrinks.** Free the old hash table before allocating its replacement. In Go, also
   run the collector first.
 - **A net compiled in through incbin.** incbin's assembler block has no WebAssembly form. Use C23 `#embed`
