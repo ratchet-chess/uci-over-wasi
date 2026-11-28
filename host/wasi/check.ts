@@ -167,13 +167,16 @@ export type Inspection = {
 };
 
 /**
- * Whether a bench's output states `nodes` as its node count: the number on a line that names nodes, with no digit
- * beside it. A stray number elsewhere, such as a 0 on another line, does not count.
+ * Whether a bench's output states `nodes` as its node count: the number right after the word nodes, with no other
+ * number between them (`Nodes searched  : 3939470`, `nodes 42`, `NODES=42`), or right before it on a line that is
+ * not an info line (`6202576 nodes 2151829 nps`). A number elsewhere on such a line, such as an info line's `time 1`
+ * or `depth 1`, does not count.
  */
 export function benchPrintsNodes(output: string, nodes: string): boolean {
-  const escaped = nodes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const count = new RegExp(`(^|\\D)${escaped}(\\D|$)`);
-  return output.split("\n").some((line) => /node/i.test(line) && count.test(line));
+  const n = nodes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const after = new RegExp(`\\bnodes?\\b[^0-9\\n]{0,24}(?<![0-9])${n}(?![0-9])`, "i");
+  const before = new RegExp(`(?<![0-9])${n}(?![0-9])[^0-9a-z\\n]{0,4}nodes?\\b`, "i");
+  return output.split("\n").some((line) => after.test(line) || (!/^\s*info\b/.test(line) && before.test(line)));
 }
 
 /** reads a module's declaration, features, and whether this host can run it */
@@ -287,7 +290,7 @@ export async function runChecks(
       if (!open) run.end();
       await run.exit(BENCH_MS);
       if (!benchPrintsNodes(run.output(), benchNodes)) {
-        throw new Error(`no ${benchNodes} on a line naming nodes in the bench output with stdin ${open ? "open" : "at its end"}: ${run.output().trim().split("\n").slice(-2).join(" | ")}`);
+        throw new Error(`no ${benchNodes} beside the word nodes in the bench output with stdin ${open ? "open" : "at its end"}: ${run.output().trim().split("\n").slice(-2).join(" | ")}`);
       }
     }
     return `${benchNodes} nodes with stdin at its end and open`;

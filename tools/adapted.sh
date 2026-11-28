@@ -113,9 +113,11 @@ case "$cmd" in
       bench)
         # $bench_args is split into words on purpose
         "$work/out/native" $bench_args < /dev/null > "$work/out/native-bench.txt" 2>&1 || true
-        # the count on a line that names nodes, as the checker matches the module's
-        grep -i node "$work/out/native-bench.txt" | grep -qE "(^|[^0-9])$nodes([^0-9]|$)" \
-          || { tail -5 "$work/out/native-bench.txt" >&2; echo "the native build's bench prints no $nodes on a line naming nodes" >&2; exit 1; }
+        # the count beside the word nodes, by the rule the checker matches the module's with (benchPrintsNodes)
+        bun -e "import { benchPrintsNodes } from '$here/host/wasi/check.ts';
+          const [file, n] = process.argv.slice(-2);
+          process.exit(benchPrintsNodes(await Bun.file(file).text(), n) ? 0 : 1);" "$work/out/native-bench.txt" "$nodes" \
+          || { tail -5 "$work/out/native-bench.txt" >&2; echo "the native build's bench prints no $nodes beside the word nodes" >&2; exit 1; }
         echo "pass  native bench: $nodes nodes"
         exec bun "$here/tools/wasi-check.ts" "$work/out/$module" --bench "$nodes" --bench-args "$bench_args"
         ;;

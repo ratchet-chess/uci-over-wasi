@@ -17,6 +17,13 @@ describe("benchPrintsNodes", () => {
     assert.ok(!benchPrintsNodes("time 3939470 ms\nNodes searched : 1\n", "3939470"));
   });
 
+  it("ignores a number on a line that names nodes but is not the count", () => {
+    assert.ok(!benchPrintsNodes("info depth 13 seldepth 20 nodes 5156163 nps 900 time 1 pv e2e4", "1"));
+    assert.ok(!benchPrintsNodes("info depth 1 nodes 20 time 3", "1"));
+    assert.ok(!benchPrintsNodes("info depth 13 nodes 5156163 nps 900 time 1", "900"));
+    assert.ok(benchPrintsNodes("info depth 13 nodes 5156163 nps 900 time 1", "5156163"));
+  });
+
   it("needs the whole number, with no digit beside it", () => {
     assert.ok(!benchPrintsNodes("Nodes searched  : 13939470", "3939470"));
     assert.ok(!benchPrintsNodes("Nodes searched  : 39394701", "3939470"));
