@@ -1,0 +1,95 @@
+{
+  "name": "BBC",
+  "version": "1.1",
+  "date": "2020-09-29",
+  "year": 2020,
+  "originalAuthors": [
+    "Maksim Korzh"
+  ],
+  "originalLanguage": "C",
+  "originalLicenseNote": "Under the WTFPL, version 2, as the one source file at this tag states; the repo's later versions are under GPL-3.0.",
+  "upstreamTag": "1.1",
+  "cpwPage": "BBC",
+  "blurb": "BBC 1.1 (Bit Board Chess) is the September 2020 release of Maksim Korzh's didactic C engine, written as Code Monkey King for a YouTube video series and in one deliberately plain source file. It pairs magic bitboards and copy-make move generation with an aspiration-window negamax PVS, null-move pruning, late-move reductions and a check extension, MVV-LVA, killer and history move ordering, a transposition table, and an evaluation of PeSTO's tapered material and piece-square tables. Adapted to UCI over WASI with the C poll helper in place of its select-and-read input check.",
+  "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, read at the engine's own input check every 2048 nodes, where any input stopped the search and the line was lost; the end of input is a quit, where the native loop spins. A go with no clock and no depth waits for its stop before its bestmove. It has no bench, so it is compared over a position file at depth 8. Hash keeps its own maximum of 128 MB.",
+  "features": [
+    {
+      "key": "Magic_Bitboards",
+      "label": "Magic Bitboards",
+      "group": "Board",
+      "implementation": "Sliding attacks from magic bitboards, with the magic numbers compiled in."
+    },
+    {
+      "key": "Copy-Make",
+      "label": "Copy-Make",
+      "group": "Board",
+      "implementation": "The board is copied before a move and restored from the copy after it."
+    },
+    {
+      "key": "Principal_Variation_Search",
+      "label": "PVS",
+      "group": "Search",
+      "implementation": "Negamax principal variation search with iterative deepening."
+    },
+    {
+      "key": "Aspiration_Windows",
+      "label": "Aspiration Windows",
+      "group": "Search",
+      "implementation": "A window of 50 centipawns around the last iteration's score, widened to the full window on a fail."
+    },
+    {
+      "key": "Null_Move_Pruning",
+      "label": "Null Move Pruning",
+      "group": "Search",
+      "implementation": "A null move with a reduction of 2, from depth 3 and out of check."
+    },
+    {
+      "key": "Late_Move_Reductions",
+      "label": "Late Move Reductions",
+      "group": "Search",
+      "implementation": "Quiet moves after the fourth are searched one ply less from depth 3, out of check."
+    },
+    {
+      "key": "Check_Extensions",
+      "label": "Check Extension",
+      "group": "Search",
+      "implementation": "A position in check is searched one ply deeper."
+    },
+    {
+      "key": "Quiescence_Search",
+      "label": "Quiescence Search",
+      "group": "Search",
+      "implementation": "Captures searched to quiet positions from the stand-pat score."
+    },
+    {
+      "key": "MVV-LVA",
+      "label": "MVV-LVA",
+      "group": "Ordering",
+      "implementation": "Captures ordered by MVV-LVA after the principal variation's move."
+    },
+    {
+      "key": "Killer_Heuristic",
+      "label": "Killers & History",
+      "group": "Ordering",
+      "implementation": "Two killer moves per ply, then quiet moves by a history table."
+    },
+    {
+      "key": "Transposition_Table",
+      "label": "Transposition Table",
+      "group": "Tables",
+      "implementation": "One entry per slot with depth, bound and score, sized by the Hash option."
+    },
+    {
+      "key": "Repetitions",
+      "label": "Repetitions",
+      "group": "Search",
+      "implementation": "A table of the game's position keys finds repetitions as draws."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Eval",
+      "group": "Evaluation",
+      "implementation": "PeSTO's opening and endgame material and piece-square tables, interpolated by game phase."
+    }
+  ]
+}

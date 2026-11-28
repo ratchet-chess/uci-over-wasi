@@ -1,0 +1,10 @@
+# BBC 1.1, by Maksim Korzh (Code Monkey King). Its one source file, src/bbc_1.1.c, states at this tag: "You can
+# redistribute it and/or modify it under the terms of the Do What The Fuck You Want To Public Licence, version 2, as
+# published by Sam Hocevar." The repo added a GPL-3.0 LICENCE after this version.
+url=https://github.com/maksimKorzh/bbc
+commit=eaca662a6b89219d65506caccb75e9ba22c8ec99
+license=WTFPL
+module=bbc.wasm
+# It has no bench.
+compare=positions
+go="depth 8"
