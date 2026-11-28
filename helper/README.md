@@ -169,4 +169,5 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
   is a throwaway pair: the native and the wasm build agree once `std::stable_sort` is patched into both.
   The shipped module keeps the engine's own code. Hash keys from the C library's `rand()` are another such
   dependency, and keys seeded by the clock differ from run to run: that gate gives both builds keys from a fixed
-  seed and a generator of their own (Xiphos 0.6).
+  seed and a generator of their own (Xiphos 0.6). A race in the native build's threads, which a module has none of,
+  takes a gate too: the gate makes the native build wait for its search thread (Topple 0.8.1).

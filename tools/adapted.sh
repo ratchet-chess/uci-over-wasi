@@ -14,9 +14,10 @@
 #   compare          bench: both builds print `nodes` for the command line `bench_args` (default bench)
 #                    positions: both builds give the same moves and node counts over positions.txt, each position
 #                    in a fresh process, searched by `go`, the go command's arguments (tools/positions.ts)
-#   gate             a patch in this folder, for an engine whose play depends on its standard library. The native
-#                    build and a second module are then built with it, and compare=positions compares those two.
-#                    The module that is checked and kept has the edits alone.
+#   gate             a patch in this folder, for an engine whose comparison depends on something besides its search:
+#                    its standard library, its clock, or a race in the native build's threads. The native build and
+#                    a second module are then built with it, and compare=positions compares those two. The module
+#                    that is checked and kept has the edits alone.
 #
 # build.sh is run as `sh build.sh native|module <tree> <out>`: it builds the tree, the engine's code with or
 # without the edits, into the file <out>. A folder's fetch.sh, when it has one, gets what a build needs besides

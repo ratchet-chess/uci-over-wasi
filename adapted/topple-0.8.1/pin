@@ -6,3 +6,6 @@ module=topple.wasm
 # It has no bench.
 compare=positions
 go="depth 14"
+# Its quit deletes the hash table while the native search thread can still be aging it after its bestmove, a race
+# that crashes the native build on a busy machine. The gate waits for that thread; the module has none.
+gate=quit-wait.patch
