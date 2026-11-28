@@ -33,7 +33,9 @@ return before it. Each file's header has the rules in full.
 1. **Run the search on the UCI thread.** Where `go` started or woke a search thread, call the search.
 2. **Read the UCI loop's lines through the helper's line read.**
 3. **Poll from the engine's periodic check,** the one that reads the clock every so many nodes. Map the
-   result to what the engine's own UCI loop does for `stop` and `ponderhit`.
+   result to what the engine's own UCI loop does for `stop` and `ponderhit`. Where that check starts some nodes
+   into a search, start the poll there too, so a search has a move before a stop ends it: at the end of input,
+   the helper reports a stop on the first poll (Sentinel 2.0).
 4. **Pass `unbounded` correctly.** It is true for `go infinite`, while pondering, and for a `go` with no limit
    the engine acts on. The helper then ends the search at the end of input, and leaves a bounded one alone.
    Every `go` gets a `bestmove`: where the engine rejects a bare `go`, read it as `go infinite` under the guard
@@ -116,6 +118,9 @@ return before it. Each file's header has the rules in full.
   and build natively with `-fno-aggressive-loop-optimizations` (Glaurung 2.2). A sanitizer build finds the read.
 - **libc++ is built with its ABI version 2.** Its `std::array` and `std::string_view` iterators are classes, not
   pointers as in libstdc++. Where the engine takes them as pointers, name the pointer under the guard.
+- **libc++'s `stringbuf` ignores `pubsetbuf`.** An engine that reads its compiled-in net through
+  `istringstream::rdbuf()->pubsetbuf` reads nothing in a module. Under the guard, build the stream from a copy of
+  the array (Sentinel 2.0).
 - **A Rust mask wider than 16 lanes.** The pinned Rust returns `to_bitmask()` of such a mask with its 16-lane
   groups in reverse order in WebAssembly SIMD. Build the bitmask from 16-lane masks (Cinder 0.6.1). A perft
   against the native build finds the wrong move generation it causes.
@@ -169,6 +174,9 @@ declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbou
   `--bench <nodes>` also runs the engine's bench from the command line and looks for that node count on a line
   that names nodes.
 - **The adapted engine's node counts equal the native build's.** A difference is a bug in the edits.
+- **Check that a position file's searches differ.** An engine that drops a `position` sent before its first
+  `isready`, as `tools/positions.ts` sends one, searches the start position every time, so both builds agree on
+  nothing. A gate that keeps the position gives the comparison its positions (Sentinel 2.0).
 - **Compare the engine's full bench where it has one and the check's time allows it.** A position file comes
   second: a fixed-depth suite can match native while the full bench differs, as a float layer left unfused does.
   An engine without a usable bench, or with one too long for the check, compares moves and node counts over a
