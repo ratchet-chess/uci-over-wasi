@@ -25,7 +25,8 @@
  *
  *   uci           id name, id author and uciok, from the engine's myname feature or uci_xboard_engine
  *   isready       readyok: the engine has asked for its next line, so it has handled every earlier one
- *   position      new, force, then setboard FEN and the moves; usermove before each move with that feature
+ *   position      new, force, then setboard FEN and the moves; usermove before each move with that feature.
+ *                 The engine plays its move on its board, so a go after a search sends these lines again.
  *   go            level, time and otim for a clock; sd N, or depth N where the engine refuses sd, for a depth;
  *                 then go. Without a clock, the clock is a day and the depth is 99. The shim ends a movetime
  *                 itself, and holds the move of a go infinite until stop.

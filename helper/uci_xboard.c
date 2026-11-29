@@ -55,6 +55,7 @@ static void cut(Text *t, size_t n)
 
 static const uci_xboard_engine *engine;
 static Text to_engine;      /* XBoard lines that wait for the engine, each ended by '\n' */
+static Text *into = &to_engine; /* where queue puts a line */
 static int mid_line;        /* the engine has read part of the first line of to_engine */
 static char last_given[16]; /* the start of the last line the engine began to read */
 static Text from_engine;    /* the engine's output that is not a whole line yet */
@@ -67,7 +68,9 @@ static int sd_refused;  /* it called sd an illegal move, so a depth goes as `dep
 static char name[128];
 
 static enum { STARTING, IDLE, THINKING, HOLDING, QUITTING } phase = STARTING;
-static int root_white;  /* White moves at the root of the position the GUI last set */
+static int root_white = 1; /* White moves at the root of the position the GUI last set */
+static Text setup;      /* the XBoard lines that set that position */
+static int searched;    /* the engine has searched since, so its board holds its move too */
 static int unbounded;   /* only a stop ends this search */
 static int hold;        /* go infinite: its move waits for stop */
 static int stopped;     /* the engine was given `?` in this search */
@@ -108,7 +111,7 @@ static void queue(const char *format, ...)
     va_end(ap);
     if (n < 0 || (size_t)n >= sizeof line - 1) fail("uci_xboard: a line for the engine is too long");
     line[n] = '\n';
-    add(&to_engine, line, (size_t)n + 1);
+    add(into, line, (size_t)n + 1);
 }
 
 /* ---- moves: the engine's notation to UCI ---- */
@@ -331,7 +334,7 @@ static int word(const char **p, char *w, size_t size)
     return n > 0;
 }
 
-static void position(const char *p)
+static void set_position(const char *p)
 {
     char w[128];
     queue("new");
@@ -362,6 +365,17 @@ static void position(const char *p)
     }
 }
 
+/* the position's lines go to the engine now, and again before a go that follows a search */
+static void position(const char *p)
+{
+    setup.len = 0;
+    into = &setup;
+    set_position(p);
+    into = &to_engine;
+    add(&to_engine, setup.at, setup.len);
+    searched = 0;
+}
+
 static void go(const char *p)
 {
     long long wtime = -1, btime = -1, winc = 0, binc = 0, movestogo = 0, depth = 0, movetime = 0;
@@ -381,6 +395,8 @@ static void go(const char *p)
             word(&p, w, sizeof w);
         }
     }
+    if (searched && setup.len) add(&to_engine, setup.at, setup.len);
+    else if (searched) position("startpos");
     long long own = root_white ? wtime : btime, opp = root_white ? btime : wtime;
     long long inc = root_white ? winc : binc;
     int clock = own >= 0 && !infinite && !movetime;
@@ -402,6 +418,7 @@ static void go(const char *p)
     hold = infinite || ponder;
     deadline = movetime > 0 ? now_ms() + movetime : 0;
     stopped = 0;
+    searched = 1;
     phase = THINKING;
 }
 
