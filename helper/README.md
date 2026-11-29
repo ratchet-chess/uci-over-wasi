@@ -48,9 +48,12 @@ return before it. Each file's header has the rules in full.
    Every `go` gets a `bestmove`: where the engine rejects a bare `go`, read it as `go infinite` under the guard
    (Carp 3.0.1).
 5. **Replace each busy-wait with the helper's wait.** A finished `go infinite` or ponder search waits there
-   for its `stop`.
+   for its `stop`. Wait only for a search that `go` began; a `bench` may set the same infinite flag (Monolith 2).
 6. **Remove every other thread start, or make it inline:** helper threads, a threaded hash clear, timers.
-   A module built for threads keeps the search's helper threads above `Threads` 1 (§ Keeping threads).
+   A timer-thread engine steps its time manager on the clock at the periodic check, during a `go` only (Tucano 9.02).
+   An engine's own single-threaded configuration (such as `NO_THREADS`) is a clean base. Check that its bench sets its
+   own limits (Rodent III 0.244). A module built for threads keeps the search's helper threads above `Threads` 1
+   (§ Keeping threads).
 7. **Cap the options.** `Threads` has a maximum of 1 in a module without threads. `Hash` has a maximum the module can allocate; the
    adapted engines in wasi-adapted use 1024 MB.
 8. **Keep the patch small.** Put each edit under the language's guard for the target, with a comment that
@@ -71,9 +74,11 @@ return before it. Each file's header has the rules in full.
 - **The stack.** The linker's default stack is small. Give the module the size of the native search
   thread's stack.
 - **`setjmp` and `longjmp`** in C need `-mllvm -wasm-enable-sjlj -mexception-handling`, and `-lsetjmp` at
-  the link. The module then uses WebAssembly exception handling, and declares `requires=exception-handling`
-  (§ The declaration). The pinned wasi-sdk emits the legacy form, `try` and `catch`, which every browser has.
-  `-mllvm -wasm-use-legacy-eh=false` emits the exnref form, `try_table`, which Safari has only from 18.4.
+  the link. Build a C `setjmp`/`longjmp` module without `-flto`, so `-wasm-enable-sjlj` runs at compile time
+  (Demolito 2020-04-26, Weiss 1.2). The module then uses WebAssembly exception
+  handling, and declares `requires=exception-handling` (§ The declaration). The pinned wasi-sdk emits the legacy
+  form, `try` and `catch`, which every browser has. `-mllvm -wasm-use-legacy-eh=false` emits the exnref form,
+  `try_table`, which Safari has only from 18.4.
 - **C++ exceptions.** Build with `-fno-exceptions` where the engine throws nothing. A throw that nothing catches
   ends the engine either way: put `std::abort()` in its place under the guard (Koivisto 9.0). Where it catches what
   it throws, build with `-fwasm-exceptions` and link `-lunwind`; the module then declares
@@ -86,7 +91,18 @@ return before it. Each file's header has the rules in full.
 - **Code that only g++ accepts.** clang finds some comparisons ambiguous among C++20's rewritten operators, where
   g++ takes a member. Add the exact overload under the guard (Clover 9.1).
 - **No common symbols.** A wasm object has none, so `-fcommon` does not merge a global that a header defines. Under
-  the guard, declare it `extern` in the header and define it in one file (Xiphos 0.6).
+  the guard, declare it `extern` in the header and define it in one file, and keep `-fcommon` natively
+  (Xiphos 0.6, Demolito 2020-04-26).
+- **wasi-libc emulations.** Define `-D_WASI_EMULATED_GETPID`, `-D_WASI_EMULATED_SIGNAL`, or `-D_WASI_EMULATED_MMAN`
+  and link the matching `-lwasi-emulated-*` library when needed (Nemorino 5.08, Tucano 9.02, Monolith 2). Emulated
+  `mmap` lacks `madvise`; guard `madvise` calls out.
+- **Tablebase headers.** Pyrrhic's and Fathom's `stdendian.h` need `|| defined(__wasi__)` for endianness detection
+  (Ethereal 12.75, Weiss 1.2, Minic 2.46). Older Fathom uses x86 assembly for bit scans unless
+  `-DTB_CUSTOM_LSB=__builtin_ctzll` overrides it (Tucano 9.02).
+- **CRLF source files.** Preserve the original line endings when patching CRLF sources so the patch applies cleanly
+  (Monolith 2).
+- **Generated headers and optional libraries.** Where `configure` cannot run in the container, give both builds the
+  same `config.h` and a stub header for any disabled optional library (Sjeng 11.2's `gdbm.h`).
 - **A dependency the engine's build downloads,** such as CMake's `FetchContent`. Its `fetch.sh` gets it at the
   pinned commit, into the tree where the build puts it, so the edits can patch it (Topple 0.8.1).
 - **A Go module without `go.sum`.** Its `fetch.sh` writes the two hashes that `go mod download -json` checked
@@ -130,12 +146,20 @@ return before it. Each file's header has the rules in full.
   needs 64 bits, name a 64-bit type. A table that is compiled in with 64-bit entries is one such place (Carp
   3.0.1's reduction table, read as `u64`), and a `size_t` shifted right by 32 another: the shift is undefined
   (Halogen 16's hash index). A field packed above bit 31 of a `usize` is a third, and only the node counts show it:
-  the module searches more nodes for the same moves (Rustic Alpha 3.0.0's move sort score, from bit 24).
+  the module searches more nodes for the same moves (Rustic Alpha 3.0.0's move sort score, from bit 24). A native
+  x86-64 build can also differ from its era's 32-bit builds through `long` (Sjeng 11.2's eval cache).
+- **Uninitialized tables.** Zero any uninitialized heap table in the module. Natively, fresh OS pages arrive zeroed,
+  while WebAssembly linear memory reuses freed pages (Monolith 2). Only a sequential bench finds this; fresh-process
+  positions do not.
+- **Traps that pass natively.** An out-of-bounds write before linear memory traps in a module where a native build
+  lets it pass silently (Minic 2.46). Calling `fclose(NULL)` also traps in a module, through `call_indirect`
+  (Sjeng 11.2).
 - **An out-of-bounds read the engine never uses can crash both builds.** GCC and clang take such a read as
   impossible and miscompile its loop. Stop the loop before the read under the guard, where the result is the same,
   and build natively with `-fno-aggressive-loop-optimizations` (Glaurung 2.2). A sanitizer build finds the read.
 - **libc++ is built with its ABI version 2.** Its `std::array` and `std::string_view` iterators are classes, not
-  pointers as in libstdc++. Where the engine takes them as pointers, name the pointer under the guard.
+  pointers as in libstdc++. Where the engine takes them as pointers, name the pointer under the guard. libc++ also
+  needs `-std=c++14` or newer for `constexpr std::array`.
 - **libc++'s `stringbuf` ignores `pubsetbuf`.** An engine that reads its compiled-in net through
   `istringstream::rdbuf()->pubsetbuf` reads nothing in a module. Under the guard, build the stream from a copy of
   the array (Sentinel 2.0).
@@ -218,7 +242,15 @@ sends, so the comparison crosses the shim.
 - **Compare the engine's full bench where it has one and the check's time allows it.** A position file comes
   second: a fixed-depth suite can match native while the full bench differs, as a float layer left unfused does.
   An engine without a usable bench, or with one too long for the check, compares moves and node counts over a
-  position file.
+  position file. Run the bench by hand when a folder compares by positions. Sequential searches catch uninitialized
+  tables and broken bench limits that fresh-process positions miss (Monolith 2, Rodent III 0.244).
+- **Compiled-in opening books.** A compiled-in book hides the search from the checker (Rodent III 0.244).
+  `go movetime` returning far sooner than its limit is the sign; disable the book in the module.
+- **Position-file quirks.** Some engines check the clock on a depth-only `go` and get zero time without a limit.
+  Compare with `go depth N` plus the engine's largest `movetime` (Tucano 9.02). Some engines parse exactly six FEN
+  fields, so every FEN in the position file needs its move counters (Minic 2.46).
+- **Native end-of-input spins.** Some native engines spin at the end of input instead of exiting; drive them with
+  `quit`, never by closing stdin alone (Minic 2.46, Monolith 2).
 - **An engine whose play depends on its standard library** is the exception. `std::sort` orders equal
   scores differently under libstdc++ and libc++, so such a module differs from its native build. Its gate
   is a throwaway pair: the native and the wasm build agree once `std::stable_sort` is patched into both.
