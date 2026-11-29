@@ -21,7 +21,7 @@ wasi-adapted's row for **adapted engine**.
 
 - `docs/uci-over-wasi.md`: the spec. Part 1 is for a module's author, Part 2 for a host's author, and Part 3 describes the reference host.
 - `docs/wasm-limits.md`: what the WebAssembly target limits.
-- `helper/`: the poll helper, one file per language, its how-to, and `echo.c`, the smallest module on it.
+- `helper/`: the poll helper, one file per language, its how-to, and `echo.c`, the smallest module on it. `uci_xboard.c` and `uci_xboard.h` are the XBoard shim, for a C engine that speaks XBoard; it builds on the C helper.
 - `host/wasi/`: the reference host: under Bun and Node (`main.ts`, `thread.ts`), in a page (`browser.ts`), the WASI calls both answer (`wasi.ts`), the feature decoder (`features.ts`), and the shared checker (`check.ts`, `check-browser.ts`, `check-worker.ts`).
 - `tools/wasi-check.ts`: the CLI driver for `host/wasi/check.ts`. `tools/wasm-features.ts` prints `host/wasi/features.ts`.
 - `tools/echo.sh`: builds `helper/echo.c` with and without threads, and runs the checker on each.

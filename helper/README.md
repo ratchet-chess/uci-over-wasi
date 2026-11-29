@@ -189,6 +189,23 @@ the section.
 An engine that reads nothing during a search needs no helper and no change to its input code. Its module
 declares the deaf profile, `profile=deaf`, so its host keeps `stop` and an unbounded `go` away from it.
 
+## An XBoard engine
+
+An engine that speaks only XBoard keeps its own command loop, and the XBoard shim speaks UCI for it inside the
+module. `uci_xboard.h` has what the shim translates; it builds on the C helper, so link `uci_wasi.c` too.
+
+1. **Include `uci_xboard.h` after `<stdio.h>`,** under the guard, in every file of the engine. It renames `stdin`,
+   `stdout` and the stdio calls that use them, so the engine reads XBoard lines from the shim and prints to it.
+2. **Call `uci_xboard_start` first in `main`,** with the engine's name and author, and its quirks: a setboard it
+   declares no feature for, and a rewrite of output lines in a form of its own.
+3. **Poll the shim from the engine's periodic input check,** in place of `select` on stdin, and act on a nonzero
+   result as the engine acts on input. Poll often, every thousand nodes or so: the shim ends a movetime at a poll.
+4. **The engine needs a way to set a FEN,** a `setboard` command, and a thinking line that holds the whole
+   search's node count whatever its speed. An engine that lacks either takes a small guarded edit (Phalanx XII).
+
+The native build stays the engine as released. `tools/positions.ts --xboard` drives it with the lines the shim
+sends, so the comparison crosses the shim.
+
 ## Checking an adapted engine
 
 - **`bun tools/wasi-check.ts <module.wasm>`** checks the module's handling of input during a search.

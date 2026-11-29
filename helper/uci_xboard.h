@@ -1,0 +1,112 @@
+/*
+ * UCI over WASI: the XBoard shim, for a C engine that speaks XBoard (the Chess Engine Communication Protocol).
+ *
+ * The shim runs inside the module. It speaks UCI to the host, through the poll helper (uci_wasi.h), and XBoard
+ * to the engine. The engine keeps its own command loop: it reads XBoard lines from stdin and prints XBoard
+ * replies to stdout, as it does natively. This header renames stdin, stdout and the stdio calls that use them
+ * without naming them, so an engine file that includes it after <stdio.h> reads and writes through the shim.
+ *
+ *   // in the engine's header, after its includes
+ *   #ifdef __wasi__
+ *   #include "uci_xboard.h"
+ *   #endif
+ *
+ *   // first in main
+ *   uci_xboard_start(&(uci_xboard_engine){ .name = "Engine 1.0", .author = "Its Author" });
+ *
+ *   // in the search's periodic input check, in place of select() or poll() on stdin
+ *   if (uci_xboard_poll()) heard_input();
+ *
+ * A poll that returns nonzero means an XBoard line waits for the engine, as select() would have said. The engine
+ * acts on it as it does natively: it reads the line, or it ends its search and reads it after.
+ *
+ * The shim sends the engine `xboard` and `protover 2`, and reads its `feature` lines. An engine that sends none
+ * is taken as protocol version 1. Then, for each UCI line:
+ *
+ *   uci           id name, id author and uciok, from the engine's myname feature or uci_xboard_engine
+ *   isready       readyok: the engine has asked for its next line, so it has handled every earlier one
+ *   position      new, force, then setboard FEN and the moves; usermove before each move with that feature
+ *   go            level, time and otim for a clock; sd N, or depth N where the engine refuses sd, for a depth;
+ *                 then go. Without a clock, the clock is a day and the depth is 99. The shim ends a movetime
+ *                 itself, and holds the move of a go infinite until stop.
+ *   stop          ? during a search, as the poll's line; nothing between searches
+ *   quit          quit, as at the end of input
+ *
+ * The engine's `move MOVE` or `N. ... MOVE` line becomes bestmove. Its thinking lines, `ply score time nodes pv`
+ * with time in centiseconds and continuation lines that open with four spaces, become info lines; a score of
+ * 100000 + N is mate in N. Moves in coordinates, in long algebraic form such as Ng1-f3, and castling as O-O
+ * become UCI moves; a PV ends at the first move in another form, such as SAN. Every other line is dropped.
+ *
+ * Link with uci_wasi.c, and compile the engine with -D_GNU_SOURCE where its libc needs it for fopencookie.
+ *
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 the uci-over-wasi contributors. The license's text is in uci_wasi.h.
+ */
+#ifndef UCI_XBOARD_H
+#define UCI_XBOARD_H
+
+#include <stddef.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    /* the engine has a setboard command though it declares no features, as a guarded edit can add one */
+    UCI_XBOARD_SETBOARD = 1,
+};
+
+/* what the shim knows of the engine before the engine says anything */
+typedef struct {
+    const char *name;   /* id name, unless the engine's myname feature names it */
+    const char *author; /* id author */
+    int flags;          /* UCI_XBOARD_* bits */
+    /*
+     * Rewrites one line of the engine's output that is in a form of its own, such as thinking output with its
+     * time in seconds, as the standard line the shim reads. Returns 0 to read the line as it is, 1 to read `out`
+     * in its place, and -1 to drop it. NULL reads every line as it is.
+     */
+    int (*rewrite)(const char *line, char *out, size_t size);
+} uci_xboard_engine;
+
+/* Takes stdin and stdout for the engine, and queues the shim's first lines to it. Call it first in main. */
+void uci_xboard_start(const uci_xboard_engine *engine);
+
+/*
+ * Whether an XBoard line waits for the engine. During a search it hears the GUI through uci_poll, and gives the
+ * engine `?` on stop, at the end of input in an unbounded search, and when a movetime has run out.
+ */
+int uci_xboard_poll(void);
+
+/* the engine's stdin and stdout, which the shim reads and writes */
+extern FILE *uci_xboard_in, *uci_xboard_out;
+
+int uci_xboard_printf(const char *format, ...);
+int uci_xboard_scanf(const char *format, ...);
+int uci_xboard_puts(const char *s);
+int uci_xboard_putchar(int c);
+int uci_xboard_getchar(void);
+
+#ifndef UCI_XBOARD_SHIM
+#undef stdin
+#undef stdout
+#undef printf
+#undef scanf
+#undef puts
+#undef putchar
+#undef getchar
+#define stdin uci_xboard_in
+#define stdout uci_xboard_out
+#define printf uci_xboard_printf
+#define scanf uci_xboard_scanf
+#define puts uci_xboard_puts
+#define putchar uci_xboard_putchar
+#define getchar uci_xboard_getchar
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

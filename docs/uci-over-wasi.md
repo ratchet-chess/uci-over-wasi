@@ -472,6 +472,8 @@ No check exists yet for a host. A second host is checked by running modules that
   no phone has had a large shared memory's maximum put to it.
 - **A module in the first form of § Threads.** No adapted engine starts threads only above `Threads` 1.
 - **Rust's `wasm32-wasip1-threads`.** Only a C module with threads has run.
+- **The XBoard shim with a protocol 2 engine.** Only a protocol 1 engine has run through `helper/uci_xboard.c`. No
+  engine has sent it a `feature` line, taken `sd` or `usermove` from it, or acted on its `?`.
 - **A live session under another host.** browser_wasi_shim played C, C++, Rust, Go and AssemblyScript modules
   as this host does, given each session's whole input. No other host has delivered input to a running search.
   The fixed answers were chosen from what those languages' modules call; another language's runtime may call
