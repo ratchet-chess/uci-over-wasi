@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
+import { featuresOf } from "./features.ts";
 import {
   DEAF_REFUSAL,
   Queue,
@@ -51,7 +52,8 @@ export function runEngine(wasm: Uint8Array, args: string[], thread: URL = new UR
     if (jspi && !canSuspend()) throw new Error("this runtime does not have JavaScript Promise Integration");
     // a profile or a feature this host does not know, a feature it lacks, or a memory it does not give: the module is not run
     const declaration = declarationOf(wasm);
-    const why = refusal(declaration, canSpawn);
+    const eh = declaration.requires.includes("exception-handling") ? featuresOf(wasm) : undefined;
+    const why = refusal(declaration, canSpawn, eh);
     if (why) throw new Error(why);
     profile = declaration.profile;
     memory = sharedMemory(wasm);

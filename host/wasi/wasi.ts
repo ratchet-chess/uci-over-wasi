@@ -117,27 +117,48 @@ export function profileOf(wasm: Uint8Array): Profile {
 
 /**
  * The smallest module that uses each feature, for WebAssembly.validate: whether this runtime has it.
- * Exception handling has two encodings, the legacy `try` and `try_table`; a runtime with either counts.
+ * Exception handling has two encodings, legacy `try` and standard exnref `try_table`, probed separately.
  */
-const PROBES: Record<Exclude<Feature, "threads">, number[][]> = {
-  // () -> v128: i8x16.relaxed_swizzle of two splats
-  "relaxed-simd": [[0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11]],
-  // () -> (): try with catch_all; try_table with no catch
-  "exception-handling": [
-    [0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11],
-    [0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 31, 64, 0, 11, 11],
-  ],
-};
+// () -> v128: i8x16.relaxed_swizzle of two splats
+const PROBE_RELAXED_SIMD = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11,
+]);
+// () -> (): legacy `try` with `catch_all`
+const PROBE_EH_LEGACY = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11,
+]);
+// () -> (): standard exnref `try_table` with no catch
+const PROBE_EH_EXNREF = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 31, 64, 0, 11, 11,
+]);
 
 /**
  * Why this host cannot run a module that declares `declaration`, or undefined if it can. `canSpawn` is whether
- * the host starts threads where it runs now; the other features are the runtime's.
+ * the host starts threads where it runs now; the other features are the runtime's. When `eh` is supplied and
+ * `exception-handling` is required, the runtime is checked against the exact encoding(s) the module uses.
  */
-export function refusal(declaration: Declaration, canSpawn: boolean): string | undefined {
+export function refusal(
+  declaration: Declaration,
+  canSpawn: boolean,
+  eh?: { ehLegacy: boolean; ehExnref: boolean },
+): string | undefined {
   for (const f of declaration.requires) {
     if (f === "threads") {
       if (!canSpawn) return "the module requires threads, which this host cannot start here";
-    } else if (!PROBES[f].some((p) => WebAssembly.validate(new Uint8Array(p)))) return `the module requires ${f}, which this runtime does not have`;
+    } else if (f === "relaxed-simd") {
+      if (!WebAssembly.validate(PROBE_RELAXED_SIMD)) return `the module requires ${f}, which this runtime does not have`;
+    } else if (f === "exception-handling") {
+      if (eh && (eh.ehLegacy || eh.ehExnref)) {
+        if (eh.ehLegacy && !WebAssembly.validate(PROBE_EH_LEGACY)) {
+          return "the module requires exception-handling (legacy), which this runtime does not have";
+        }
+        if (eh.ehExnref && !WebAssembly.validate(PROBE_EH_EXNREF)) {
+          return "the module requires exception-handling (exnref), which this runtime does not have";
+        }
+      } else if (!WebAssembly.validate(PROBE_EH_LEGACY) && !WebAssembly.validate(PROBE_EH_EXNREF)) {
+        return "the module requires exception-handling, which this runtime does not have";
+      }
+    }
   }
   return undefined;
 }

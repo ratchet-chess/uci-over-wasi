@@ -351,7 +351,8 @@ A host reads the `uci_over_wasi` section from the module's bytes. It need not co
 - A `requires` feature the host does not know means the host does not run the module. It could not tell
   whether it has the feature.
 - A host checks a runtime's feature by validating the smallest module that uses it, with
-  `WebAssembly.validate`. `refusal` in `host/wasi/wasi.ts` has such modules.
+  `WebAssembly.validate`. `refusal` in `host/wasi/wasi.ts` has such modules. For `exception-handling`, the
+  host checks the encoding the module uses: legacy `try`, exnref `try_table`, or both.
 - The section has no version key. A later key is compatible, because its absence means this document.
 
 ## Part 3: the reference host

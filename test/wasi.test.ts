@@ -96,6 +96,58 @@ describe("declarationOf and refusal", () => {
     assert.match(refusal(decl, false) ?? "", /threads/);
     assert.equal(refusal(decl, true), undefined);
   });
+
+  it("refuses exception-handling based on the exact legacy/exnref encoding used", () => {
+    const decl = { profile: "polls" as const, requires: ["exception-handling" as const] };
+    const origValidate = WebAssembly.validate;
+    const withSupport = (legacy: boolean, exnref: boolean, fn: () => void) => {
+      WebAssembly.validate = ((bytes: BufferSource) => {
+        const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(ArrayBuffer.isView(bytes) ? bytes.buffer : bytes);
+        if (b[23] === 6) return legacy;
+        if (b[23] === 31) return exnref;
+        return origValidate(bytes);
+      }) as typeof WebAssembly.validate;
+      try {
+        fn();
+      } finally {
+        WebAssembly.validate = origValidate;
+      }
+    };
+
+    // Runtime with exnref only (e.g. legacy EH removed): accepts exnref, refuses legacy and mixed.
+    withSupport(false, true, () => {
+      assert.equal(refusal(decl, true, { ehLegacy: false, ehExnref: true }), undefined);
+      assert.match(refusal(decl, true, { ehLegacy: true, ehExnref: false }) ?? "", /legacy/);
+      assert.match(refusal(decl, true, { ehLegacy: true, ehExnref: true }) ?? "", /legacy/);
+      // Tag/throw-only or omitted eh accepts either encoding.
+      assert.equal(refusal(decl, true, { ehLegacy: false, ehExnref: false }), undefined);
+      assert.equal(refusal(decl, true), undefined);
+    });
+
+    // Runtime with legacy only: accepts legacy, refuses exnref and mixed.
+    withSupport(true, false, () => {
+      assert.equal(refusal(decl, true, { ehLegacy: true, ehExnref: false }), undefined);
+      assert.match(refusal(decl, true, { ehLegacy: false, ehExnref: true }) ?? "", /exnref/);
+      assert.match(refusal(decl, true, { ehLegacy: true, ehExnref: true }) ?? "", /exnref/);
+      assert.equal(refusal(decl, true, { ehLegacy: false, ehExnref: false }), undefined);
+      assert.equal(refusal(decl, true), undefined);
+    });
+
+    // Runtime with both: accepts all.
+    withSupport(true, true, () => {
+      assert.equal(refusal(decl, true, { ehLegacy: true, ehExnref: false }), undefined);
+      assert.equal(refusal(decl, true, { ehLegacy: false, ehExnref: true }), undefined);
+      assert.equal(refusal(decl, true, { ehLegacy: true, ehExnref: true }), undefined);
+    });
+
+    // Runtime with neither: refuses all.
+    withSupport(false, false, () => {
+      assert.match(refusal(decl, true, { ehLegacy: true, ehExnref: false }) ?? "", /exception-handling/);
+      assert.match(refusal(decl, true, { ehLegacy: false, ehExnref: true }) ?? "", /exception-handling/);
+      assert.match(refusal(decl, true, { ehLegacy: false, ehExnref: false }) ?? "", /exception-handling/);
+      assert.match(refusal(decl, true) ?? "", /exception-handling/);
+    });
+  });
 });
 
 describe("sharedMemory", () => {

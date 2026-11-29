@@ -184,7 +184,7 @@ export function inspectModule(wasm: Uint8Array, canSpawn: boolean, opts?: { thre
   const declaration = declarationOf(wasm);
   const features = featuresOf(wasm);
   const spawns = !features.threadSpawn || declaration.requires.includes("threads") || opts?.threadCount !== undefined;
-  const why = refusal(declaration, canSpawn);
+  const why = refusal(declaration, canSpawn, features);
   return { declaration, features, spawns, ...(why ? { refusal: why } : {}) };
 }
 

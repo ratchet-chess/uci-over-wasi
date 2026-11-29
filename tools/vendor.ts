@@ -8,7 +8,7 @@
  *   bun tools/vendor.ts --tree <root>
  *
  * <folder> is the copy's place in the other repo, such as vendor/uci-over-wasi. The files are names in host/wasi/,
- * by default the host under Bun, Node and a page; a page needs only browser.ts and wasi.ts. A named file's
+ * by default the host under Bun, Node and a page; a page needs browser.ts, wasi.ts and features.ts. A named file's
  * imports are not followed, so name them too. The copy also gets LICENSE and a README.md that
  * names the commit.
  *
@@ -24,8 +24,8 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const DEFAULT = ["wasi.ts", "main.ts", "thread.ts", "browser.ts"];
-const AVAILABLE = [...DEFAULT, "features.ts", "check.ts", "check-browser.ts", "check-worker.ts"];
+const DEFAULT = ["wasi.ts", "features.ts", "main.ts", "thread.ts", "browser.ts"];
+const AVAILABLE = [...DEFAULT, "check.ts", "check-browser.ts", "check-worker.ts"];
 /** what a repo that builds and checks modules takes: the helper a build links, and the checker with its host */
 const TREE = [
   "helper/uci_wasi.c",

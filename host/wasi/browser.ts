@@ -35,6 +35,7 @@
  * last two, a wasi-threads build plays on one thread, and one that requires
  * threads is refused: its memory cannot reach a second worker.
  */
+import { featuresOf } from "./features.ts";
 import { DEAF_REFUSAL, NO_SPAWN, Queue, Ring, Script, canSuspend, declarationOf, nextThreadId, refusal, runModule, runSuspending, runThread, sharedMemory, unheard, unthreaded, type Profile } from "./wasi.ts";
 
 /** the names of the nested workers this script runs as: the engine's thread, and a thread the engine spawned */
@@ -108,8 +109,10 @@ async function fetchBuild(canSpawn: boolean): Promise<{ wasm: ArrayBuffer; profi
   const res = await fetch(build);
   if (!res.ok) throw new Error(`${buildName}: ${res.status} ${res.statusText}`);
   const wasm = await res.arrayBuffer();
-  const declaration = declarationOf(new Uint8Array(wasm));
-  const why = refusal(declaration, canSpawn);
+  const bytes = new Uint8Array(wasm);
+  const declaration = declarationOf(bytes);
+  const eh = declaration.requires.includes("exception-handling") ? featuresOf(bytes) : undefined;
+  const why = refusal(declaration, canSpawn, eh);
   if (why) throw new Error(`${buildName}: ${why}`);
   if (!WebAssembly.validate(wasm)) throw new Error(`${buildName} is not a WebAssembly module`);
   return { wasm, profile: declaration.profile };

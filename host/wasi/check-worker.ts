@@ -15,6 +15,7 @@
  *   - { exit: number }                   the module's exit code
  *   - { error: string }                  a load, validation, or runtime failure
  */
+import { featuresOf } from "./features.ts";
 import {
   DEAF_REFUSAL,
   NO_SPAWN,
@@ -138,7 +139,8 @@ if (scope.name === ENGINE_THREAD || scope.name === SPAWNED_THREAD) {
     const isolated = Boolean(scope.crossOriginIsolated);
     const canSpawn = isolated && spawns;
     const decl = declarationOf(wasm);
-    const why = refusal(decl, canSpawn);
+    const eh = decl.requires.includes("exception-handling") ? featuresOf(wasm) : undefined;
+    const why = refusal(decl, canSpawn, eh);
     if (why) throw new Error(why);
     // a structured-cloned view may sit at an offset in a larger buffer, so compile a copy of its bytes alone
     const buf = wasm.slice().buffer;
