@@ -522,9 +522,22 @@ export function wasiImports(input: Input, args: string[], write: (fd: number, by
       const tag = view.getUint8(s + 8);
       if (tag === EVENT_FD_READ && view.getUint32(s + 16, true) === 0) asked.readSub = i;
       else if (tag === EVENT_CLOCK) {
-        // WASI subclockflags at offset 40: bit 0 is ABSTIME; only relative timeouts are answered
-        if (view.getUint16(s + 40, true) !== 0) return undefined;
-        const ms = getU64(s + 24) / 1e6;
+        // WASI subclockflags at offset 40: bit 0 is ABSTIME; reject any unknown flag bits
+        const flags = view.getUint16(s + 40, true);
+        if ((flags & ~1) !== 0) return undefined;
+        let ms: number;
+        if (flags & 1) {
+          const clockId = view.getUint32(s + 16, true);
+          if (clockId > 3) return undefined;
+          const nowNs =
+            clockId === 0
+              ? BigInt(Date.now()) * 1_000_000n
+              : BigInt(Math.round(Math.max(0, performance.timeOrigin + performance.now() - t0) * 1e6));
+          const targetNs = view.getBigUint64(s + 24, true);
+          ms = targetNs > nowNs ? Number(targetNs - nowNs) / 1e6 : 0;
+        } else {
+          ms = getU64(s + 24) / 1e6;
+        }
         if (ms < asked.timeoutMs) {
           asked.timeoutMs = ms;
           asked.clockSub = i;
@@ -550,7 +563,9 @@ export function wasiImports(input: Input, args: string[], write: (fd: number, by
       return ESUCCESS;
     }
     bytes.fill(0, events, events + 32);
-    setU64(events, getU64(subs + 48 * hit));
+    const sub = subs + 48 * hit;
+    view.setUint32(events, view.getUint32(sub, true), true);
+    view.setUint32(events + 4, view.getUint32(sub + 4, true), true);
     view.setUint8(events + 10, hit === asked.readSub ? EVENT_FD_READ : EVENT_CLOCK);
     if (hit === asked.readSub) {
       setU64(events + 16, input.available());
@@ -579,9 +594,14 @@ export function wasiImports(input: Input, args: string[], write: (fd: number, by
     },
     clock_time_get(id: number, _precision: bigint, out: number): number {
       mem();
-      // realtime is 0; monotonic (1) and the CPU-time clocks (2, 3) answer the monotonic clock,
+      if (id === 0) {
+        // Date.now() * 1e6 exceeds Number.MAX_SAFE_INTEGER, so write realtime via BigInt
+        view.setBigUint64(out, BigInt(Date.now()) * 1_000_000n, true);
+        return ESUCCESS;
+      }
+      // monotonic (1) and the CPU-time clocks (2, 3) answer the monotonic clock,
       // clamped at 0 so a skew between threads' origins never wraps the u64
-      const ms = id === 0 ? Date.now() : Math.max(0, performance.timeOrigin + performance.now() - t0);
+      const ms = Math.max(0, performance.timeOrigin + performance.now() - t0);
       setU64(out, Math.round(ms * 1e6));
       return ESUCCESS;
     },
@@ -613,7 +633,7 @@ export function wasiImports(input: Input, args: string[], write: (fd: number, by
       view.setUint32(nwritten, n, true);
       return ESUCCESS;
     },
-    /** stdin's readiness and relative clock timeouts: the two subscriptions a UCI loop needs */
+    /** stdin's readiness and clock timeouts (relative or ABSTIME): the two subscriptions a UCI loop needs */
     poll_oneoff(subs: number, events: number, n: number, nevents: number): number {
       const asked = subscriptions(subs, n);
       if (!asked) return EINVAL;

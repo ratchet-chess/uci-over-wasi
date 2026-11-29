@@ -15,6 +15,7 @@ if (import.meta.main) {
   if (!file) throw new Error("usage: wasm-features.ts <module.wasm>");
   const f = featuresOf(readFileSync(file));
   console.log(`threads: ${f.threadSpawn ? "imports wasi.thread-spawn" : "no thread-spawn"}${f.sharedMemory ? ", shared memory" : ""}${f.atomics ? ", atomics" : ""}`);
-  console.log(`exception-handling: ${f.exceptionHandling ? "used" : "not used"}`);
+  const ehKinds = [f.ehLegacy && "legacy", f.ehExnref && "exnref"].filter(Boolean).join(", ");
+  console.log(`exception-handling: ${f.exceptionHandling ? (ehKinds ? `used (${ehKinds})` : "used") : "not used"}`);
   console.log(`relaxed-simd: ${f.relaxed.size ? [...f.relaxed].map(([op, n]) => `${op} ×${n}`).join(", ") : "not used"}`);
 }

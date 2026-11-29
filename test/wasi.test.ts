@@ -227,12 +227,16 @@ describe("wasiImports", () => {
       ...strBytes("wasi_snapshot_preview1"), ...strBytes("clock_time_get"), 0x00, 0,
       ...strBytes("wasi_snapshot_preview1"), ...strBytes("poll_oneoff"), 0x00, 1,
     ]);
+    // Wrap poll_oneoff in a real Wasm function body so JSPI promising() sees a Wasm frame.
+    const funcs = section(3, [1, 1]);
     const exports = section(7, [
       2,
       ...strBytes("clock_time_get"), 0x00, 0,
-      ...strBytes("poll_oneoff"), 0x00, 1,
+      ...strBytes("poll_oneoff"), 0x00, 2,
     ]);
-    const mod = new WebAssembly.Module(new Uint8Array([...HEADER, ...types, ...imports, ...exports]));
+    const pollBody = [0, 0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, 1, 0x0b];
+    const code = section(10, [1, ...uleb(pollBody.length), ...pollBody]);
+    const mod = new WebAssembly.Module(new Uint8Array([...HEADER, ...types, ...imports, ...funcs, ...exports, ...code]));
     const inst = new WebAssembly.Instance(mod, wasi.importsFor(mod));
     const clock = inst.exports.clock_time_get as (id: number, prec: bigint, out: number) => number;
     const poll = inst.exports.poll_oneoff as (subs: number, events: number, n: number, nevents: number) => number;
@@ -244,9 +248,16 @@ describe("wasiImports", () => {
     // n === 0 must return EINVAL (28).
     assert.equal(poll(0, 64, 0, 128), 28);
 
-    // ABSTIME flag (bit 0 at offset 40) must return EINVAL (28).
+    // Unknown subclockflags bit (bit 1 at offset 40) must return EINVAL (28).
     new Uint8Array(mem.buffer, 0, 48).fill(0);
     view.setUint8(8, 0); // EVENT_CLOCK
+    view.setUint16(40, 2, true);
+    assert.equal(poll(0, 64, 1, 128), 28);
+
+    // Unknown clock id with ABSTIME must return EINVAL (28).
+    new Uint8Array(mem.buffer, 0, 48).fill(0);
+    view.setUint8(8, 0); // EVENT_CLOCK
+    view.setUint32(16, 4, true); // invalid clock id
     view.setUint16(40, 1, true); // ABSTIME
     assert.equal(poll(0, 64, 1, 128), 28);
 
@@ -260,6 +271,125 @@ describe("wasiImports", () => {
     assert.ok(performance.now() - t0 >= 15);
     assert.equal(view.getUint32(128, true), 1);
     assert.equal(view.getUint32(64, true), 42);
+  });
+
+  it("writes exact BigInt nanoseconds for realtime clock_time_get(0) and supports ABSTIME in poll_oneoff", async () => {
+    const mem = new WebAssembly.Memory({ initial: 1 });
+    const view = new DataView(mem.buffer);
+    const wasi = wasiImports(new Script(new Uint8Array(0)), ["test"], () => {});
+    wasi.setMemory(mem);
+
+    const types = section(1, [
+      2,
+      0x60, 3, 0x7f, 0x7e, 0x7f, 1, 0x7f, // clock_time_get
+      0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f, // poll_oneoff
+    ]);
+    const imports = section(2, [
+      2,
+      ...strBytes("wasi_snapshot_preview1"), ...strBytes("clock_time_get"), 0x00, 0,
+      ...strBytes("wasi_snapshot_preview1"), ...strBytes("poll_oneoff"), 0x00, 1,
+    ]);
+    // Wrap poll_oneoff in a real Wasm function body so JSPI promising() sees a Wasm frame.
+    const funcs = section(3, [1, 1]);
+    const exports = section(7, [
+      2,
+      ...strBytes("clock_time_get"), 0x00, 0,
+      ...strBytes("poll_oneoff"), 0x00, 2,
+    ]);
+    const pollBody = [0, 0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, 1, 0x0b];
+    const code = section(10, [1, ...uleb(pollBody.length), ...pollBody]);
+    const mod = new WebAssembly.Module(new Uint8Array([...HEADER, ...types, ...imports, ...funcs, ...exports, ...code]));
+    const inst = new WebAssembly.Instance(mod, wasi.importsFor(mod));
+    const clock = inst.exports.clock_time_get as (id: number, prec: bigint, out: number) => number;
+    const poll = inst.exports.poll_oneoff as (subs: number, events: number, n: number, nevents: number) => number;
+
+    // CLOCK_REALTIME (id=0): must be exact multiple of 1_000_000n (no IEEE-754 float64 rounding).
+    const beforeMs = BigInt(Date.now());
+    assert.equal(clock(0, 0n, 0), 0);
+    const afterMs = BigInt(Date.now());
+    const rtNs = view.getBigUint64(0, true);
+    assert.equal(rtNs % 1_000_000n, 0n);
+    assert.ok(rtNs >= beforeMs * 1_000_000n && rtNs <= afterMs * 1_000_000n);
+
+    // ABSTIME in the past on CLOCK_REALTIME returns immediately.
+    new Uint8Array(mem.buffer, 0, 48).fill(0);
+    view.setBigUint64(0, 0x1234_5678_9abc_def0n, true); // 64-bit userdata preserved verbatim
+    view.setUint8(8, 0); // EVENT_CLOCK
+    view.setUint32(16, 0, true); // CLOCK_REALTIME
+    view.setBigUint64(24, rtNs - 10_000_000n, true);
+    view.setUint16(40, 1, true); // ABSTIME
+    assert.equal(poll(0, 64, 1, 128), 0);
+    assert.equal(view.getUint32(128, true), 1);
+    assert.equal(view.getBigUint64(64, true), 0x1234_5678_9abc_def0n);
+
+    // ABSTIME 20ms in the future on CLOCK_REALTIME waits.
+    assert.equal(clock(0, 0n, 160), 0);
+    const rtNow = view.getBigUint64(160, true);
+    new Uint8Array(mem.buffer, 0, 48).fill(0);
+    view.setUint32(0, 77, true);
+    view.setUint8(8, 0);
+    view.setUint32(16, 0, true);
+    view.setBigUint64(24, rtNow + 20_000_000n, true);
+    view.setUint16(40, 1, true);
+    const tRt = performance.now();
+    assert.equal(poll(0, 64, 1, 128), 0);
+    assert.ok(performance.now() - tRt >= 15);
+    assert.equal(view.getUint32(128, true), 1);
+    assert.equal(view.getUint32(64, true), 77);
+
+    // ABSTIME 20ms in the future on CLOCK_MONOTONIC waits.
+    assert.equal(clock(1, 0n, 160), 0);
+    const monoNow = view.getBigUint64(160, true);
+    new Uint8Array(mem.buffer, 0, 48).fill(0);
+    view.setUint32(0, 88, true);
+    view.setUint8(8, 0);
+    view.setUint32(16, 1, true); // CLOCK_MONOTONIC
+    view.setBigUint64(24, monoNow + 20_000_000n, true);
+    view.setUint16(40, 1, true);
+    const tMono = performance.now();
+    assert.equal(poll(0, 64, 1, 128), 0);
+    assert.ok(performance.now() - tMono >= 15);
+    assert.equal(view.getUint32(128, true), 1);
+    assert.equal(view.getUint32(64, true), 88);
+
+    // JSPI suspending poll_oneoff with ABSTIME (realtime future + monotonic past).
+    if (canSuspend()) {
+      const q = new Queue();
+      const suspWasi = wasiImports(q, ["test"], () => {}, q);
+      suspWasi.setMemory(mem);
+      const suspInst = new WebAssembly.Instance(mod, suspWasi.importsFor(mod));
+      const promising = (WebAssembly as unknown as { promising: (f: Function) => (...a: unknown[]) => Promise<number> }).promising;
+      const suspPoll = promising(suspInst.exports.poll_oneoff as Function);
+      const suspClock = suspInst.exports.clock_time_get as (id: number, prec: bigint, out: number) => number;
+      try {
+        assert.equal(suspClock(0, 0n, 160), 0);
+        const now0 = view.getBigUint64(160, true);
+        new Uint8Array(mem.buffer, 0, 48).fill(0);
+        view.setUint32(0, 99, true);
+        view.setUint8(8, 0);
+        view.setUint32(16, 0, true); // CLOCK_REALTIME
+        view.setBigUint64(24, now0 + 20_000_000n, true);
+        view.setUint16(40, 1, true); // ABSTIME
+        const tSusp = performance.now();
+        assert.equal(await suspPoll(0, 64, 1, 128), 0);
+        assert.ok(performance.now() - tSusp >= 15);
+        assert.equal(view.getUint32(128, true), 1);
+        assert.equal(view.getUint32(64, true), 99);
+
+        // Past monotonic ABSTIME returns immediately without hanging.
+        new Uint8Array(mem.buffer, 0, 48).fill(0);
+        view.setUint32(0, 100, true);
+        view.setUint8(8, 0);
+        view.setUint32(16, 1, true); // CLOCK_MONOTONIC
+        view.setBigUint64(24, 0n, true);
+        view.setUint16(40, 1, true); // ABSTIME
+        assert.equal(await suspPoll(0, 64, 1, 128), 0);
+        assert.equal(view.getUint32(128, true), 1);
+        assert.equal(view.getUint32(64, true), 100);
+      } finally {
+        suspWasi.close();
+      }
+    }
   });
 
   it("runModule and runSuspending run a WASI module reading stdin and writing stdout", async () => {
@@ -324,12 +454,14 @@ describe("wasiImports", () => {
 });
 
 describe("featuresOf", () => {
-  it("detects relaxed SIMD and exception handling and rejects truncated binaries", () => {
+  it("detects relaxed SIMD and legacy vs exnref exception handling and rejects truncated binaries", () => {
     assert.deepEqual(featuresOf(new Uint8Array(HEADER)), {
       threadSpawn: false,
       sharedMemory: false,
       atomics: false,
       exceptionHandling: false,
+      ehLegacy: false,
+      ehExnref: false,
       relaxed: new Map(),
     });
     const relaxedProbe = new Uint8Array([
@@ -337,10 +469,48 @@ describe("featuresOf", () => {
     ]);
     assert.equal(featuresOf(relaxedProbe).relaxed.get("i8x16.relaxed_swizzle"), 1);
 
-    const ehProbe = new Uint8Array([
+    // Standard exnref EH: try_table (0x1f)
+    const exnrefProbe = new Uint8Array([
       0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 31, 64, 0, 11, 11,
     ]);
-    assert.equal(featuresOf(ehProbe).exceptionHandling, true);
+    const exnrefF = featuresOf(exnrefProbe);
+    assert.equal(exnrefF.exceptionHandling, true);
+    assert.equal(exnrefF.ehExnref, true);
+    assert.equal(exnrefF.ehLegacy, false);
+
+    // Legacy EH: try (0x06) + catch_all (0x19)
+    const legacyProbe = new Uint8Array([
+      0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11,
+    ]);
+    const legacyF = featuresOf(legacyProbe);
+    assert.equal(legacyF.exceptionHandling, true);
+    assert.equal(legacyF.ehLegacy, true);
+    assert.equal(legacyF.ehExnref, false);
+
+    // throw (0x08) alone is shared by both encodings
+    const throwOnly = new Uint8Array([
+      ...HEADER,
+      ...section(1, [1, 0x60, 0, 0]),
+      ...section(3, [1, 0]),
+      ...section(13, [1, 0, 0]),
+      ...section(10, [1, 4, 0, 0x08, 0, 0x0b]),
+    ]);
+    const throwF = featuresOf(throwOnly);
+    assert.equal(throwF.exceptionHandling, true);
+    assert.equal(throwF.ehLegacy, false);
+    assert.equal(throwF.ehExnref, false);
+
+    // throw_ref (0x0a) marks exnref
+    const throwRef = new Uint8Array([
+      ...HEADER,
+      ...section(1, [1, 0x60, 0, 0]),
+      ...section(3, [1, 0]),
+      ...section(10, [1, 3, 0, 0x0a, 0x0b]),
+    ]);
+    const throwRefF = featuresOf(throwRef);
+    assert.equal(throwRefF.exceptionHandling, true);
+    assert.equal(throwRefF.ehLegacy, false);
+    assert.equal(throwRefF.ehExnref, true);
 
     assert.throws(() => featuresOf(new Uint8Array([...HEADER, 10, 20, 1, 2])), /truncated section/);
     assert.throws(() => featuresOf(new Uint8Array([...HEADER, 10, 3, 1, 10, 0])), /truncated function body/);

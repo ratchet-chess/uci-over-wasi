@@ -99,7 +99,7 @@ does this, the one that reads the clock every so many nodes.
 To wait without spinning, call `poll_oneoff` with the read of fd 0 alone, or call `fd_read`. Both wait
 until input arrives or ends.
 
-A host answers a read of fd 0 and clocks with relative timeouts. It answers no other subscription.
+A host answers a read of fd 0 and clock subscriptions (relative or absolute). It answers no other subscription.
 
 ### What a module does with each line
 
@@ -257,7 +257,7 @@ For `poll_oneoff`:
 
 - A read of fd 0 is ready when input waits or has ended. Its event says how many bytes wait, and sets the
   hang-up flag at the end of input.
-- A clock's timeout is relative. A timeout of zero makes the call return at once.
+- A clock's timeout is relative, or absolute when `ABSTIME` is set. A zero or passed timeout returns at once.
 - A call with a read alone waits until input arrives or ends.
 - Any other subscription gets `EINVAL`.
 

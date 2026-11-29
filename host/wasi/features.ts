@@ -22,6 +22,10 @@ export type Features = {
   atomics: boolean;
   /** uses an exception handling instruction or has a tag section */
   exceptionHandling: boolean;
+  /** uses a legacy exception handling instruction (`try`, `catch`, `rethrow`, `delegate`, `catch_all`) */
+  ehLegacy: boolean;
+  /** uses a standard exnref exception handling instruction (`try_table`, `throw_ref`) */
+  ehExnref: boolean;
   /** each relaxed SIMD op the module uses, with how many times */
   relaxed: Map<string, number>;
 };
@@ -125,7 +129,15 @@ export function featuresOf(wasm: Uint8Array): Features {
   if (wasm.length < 8 || wasm[0] !== 0 || wasm[1] !== 0x61 || wasm[2] !== 0x73 || wasm[3] !== 0x6d) {
     throw new Error("not a WebAssembly module");
   }
-  const f: Features = { threadSpawn: false, sharedMemory: false, atomics: false, exceptionHandling: false, relaxed: new Map() };
+  const f: Features = {
+    threadSpawn: false,
+    sharedMemory: false,
+    atomics: false,
+    exceptionHandling: false,
+    ehLegacy: false,
+    ehExnref: false,
+    relaxed: new Map(),
+  };
   const r = new Reader(wasm);
   const text = new TextDecoder();
   const name = () => {
@@ -201,16 +213,28 @@ function instruction(r: Reader, f: Features): void {
       return r.blockType();
     case 0x06: // try (legacy exception handling)
       f.exceptionHandling = true;
+      f.ehLegacy = true;
       return r.blockType();
-    case 0x07: case 0x08: case 0x09: case 0x18: // catch, throw, rethrow, delegate
+    case 0x07: case 0x09: case 0x18: // catch, rethrow, delegate (legacy exception handling)
+      f.exceptionHandling = true;
+      f.ehLegacy = true;
+      r.u();
+      return;
+    case 0x08: // throw (both legacy and exnref exception handling)
       f.exceptionHandling = true;
       r.u();
       return;
-    case 0x0a: case 0x19: // throw_ref, catch_all
+    case 0x0a: // throw_ref (exnref exception handling)
       f.exceptionHandling = true;
+      f.ehExnref = true;
       return;
-    case 0x1f: { // try_table
+    case 0x19: // catch_all (legacy exception handling)
       f.exceptionHandling = true;
+      f.ehLegacy = true;
+      return;
+    case 0x1f: { // try_table (exnref exception handling)
+      f.exceptionHandling = true;
+      f.ehExnref = true;
       r.blockType();
       for (let n = r.u(); n > 0; n--) {
         const kind = r.byte();
