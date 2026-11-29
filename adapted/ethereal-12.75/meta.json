@@ -1,6 +1,7 @@
 {
   "name": "Ethereal",
   "version": "12.75",
+  "historical": true,
   "eval": "hybrid",
   "date": "2020-10-09",
   "year": 2020,
@@ -13,6 +14,26 @@
   "upstreamTag": "v12.75",
   "cpwPage": "Ethereal",
   "blurb": "Ethereal 12.75 is the October 2020 release of Andrew Grant's GPL-licensed C UCI chess engine, first released in 2016, and the last free version before its commercial NNUE line. It pairs magic bitboards, aspiration-window PVS, reverse futility, null-move and ProbCut pruning, late-move, futility, history and SEE pruning, singular extensions with MultiCut and table-driven late-move reductions with killer, counter-move and continuation histories, and a hand-crafted tapered evaluation that adds a small float network over pawns and kings and an endgame network for rook and pawn endings. Adapted to UCI over WASI with its search on the poll helper in place of its search thread.",
+  "results": [
+    {
+      "where": "TCEC Season 20 League 1 (Ethereal TCEC-S20)",
+      "result": "1st (17.5/28; promoted to Premier Division)",
+      "date": "2020-12",
+      "kind": "tournament"
+    },
+    {
+      "where": "TCEC Season 18 Premier Division (Ethereal 12.19)",
+      "result": "6th (19/42)",
+      "date": "2020-06",
+      "kind": "tournament"
+    },
+    {
+      "where": "TCEC Season 17 Premier Division (Ethereal 12.01)",
+      "result": "6th (18/36, tied 5th)",
+      "date": "2020-04",
+      "kind": "tournament"
+    }
+  ],
   "fidelityNotes": "Single-threaded wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; its setjmp abort built on WebAssembly exception handling, which the module declares. Node counts equal the native popcnt build's; its float networks compute without contracted multiply-adds in both builds. No Syzygy tablebases; Hash capped at 1024 MB.",
   "features": [
     {
