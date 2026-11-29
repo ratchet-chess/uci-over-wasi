@@ -32,6 +32,7 @@ const TREE = [
   "helper/uci_wasi.h",
   "helper/uci_wasi.rs",
   "helper/uci_wasi.go",
+  "helper/uci_wasi.zig",
   "helper/uci_xboard.c",
   "helper/uci_xboard.h",
   "host/wasi/wasi.ts",

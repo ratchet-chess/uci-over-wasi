@@ -22,15 +22,17 @@ there too.
 The helper owns standard input, and nothing else in the engine reads fd 0. A buffered reader takes bytes
 ahead, so it hides a waiting line from the poll.
 
-| C and C++ | Rust | Go | does |
-|---|---|---|---|
-| `uci_getline()` | `getline()` | `Getline()` | the next line: one queued during a search first, else it waits for one; none at the end of input |
-| `uci_poll(unbounded)` | `poll(unbounded)` | `Poll(unbounded)` | handles the input that waits now, without waiting; returns what it heard |
-| `uci_wait()` | `wait()` | `Wait()` | waits for input or its end, then handles it as a poll of an unbounded search does |
+| C and C++ | Rust | Go | Zig | does |
+|---|---|---|---|---|
+| `uci_getline()` | `getline()` | `Getline()` | `getline()` | the next line: one queued during a search first, else it waits for one; none at the end of input |
+| `uci_poll(unbounded)` | `poll(unbounded)` | `Poll(unbounded)` | `poll(unbounded)` | handles the input that waits now, without waiting; returns what it heard |
+| `uci_wait()` | `wait()` | `Wait()` | `wait()` | waits for input or its end, then handles it as a poll of an unbounded search does |
 
 A poll and a wait return bits: stop, quit and ponderhit. They answer `isready` themselves, and they queue
 every other line in order for the UCI loop. Every line comes without its line feed, and without a carriage
-return before it. Each file's header has the rules in full.
+return before it. Each helper also provides an unbounded-`go` check (`uci_go_is_unbounded`, `go_is_unbounded`,
+`GoIsUnbounded`, `goIsUnbounded`), and the C helper adds `uci_getline_lf` for `fgets`-style parsers. Each file's
+header has the rules in full.
 
 ## Adapting a thread engine
 
@@ -66,7 +68,7 @@ return before it. Each file's header has the rules in full.
 | C, C++ | wasi-sdk's clang with `--target=wasm32-wasip1`; link the helper's object | Link with `-Wl,--wrap=pthread_create`. Set the stack with `-Wl,-z,stack-size=<bytes>`. `-msimd128` turns on SIMD. |
 | Rust | `cargo build --release --target wasm32-wasip1`; copy `uci_wasi.rs` into the crate as a module | Set the stack with `-Clink-arg=-zstack-size=<bytes>`. `-Ctarget-feature=+simd128` turns on SIMD. |
 | Go | `GOOS=wasip1 GOARCH=wasm go build`; copy `uci_wasi.go` into the tree as a package | Nothing traps a `go` statement the edits missed; such a goroutine never runs. A context's timer runs only when a goroutine yields: call `runtime.Gosched()` at the search's periodic check (Combusken 2.0.0). |
-| Zig | `zig build -Dtarget=wasm32-wasi -Dcpu=generic+simd128`; compile the C helper's `uci_wasi.c` into the build and declare its calls `extern` | A single-threaded build refuses `std.Thread.spawn` at compile time. Set the stack with the executable's `stack_size`. Build the module stripped: its debug information records the build's folders. |
+| Zig | `zig build -Dtarget=wasm32-wasi -Dcpu=generic+simd128`; copy `uci_wasi.zig` into the tree and import it (or compile `uci_wasi.c` and declare its calls `extern`) | A single-threaded build refuses `std.Thread.spawn` at compile time. Set the stack with the executable's `stack_size`. Build the module stripped: its debug information records the build's folders. |
 
 - **`--wrap=pthread_create`** is for the `wasm32-wasip1` target, where a module starts no thread. It sends
   every thread start to a function in the C helper that prints a message and traps. A thread start the edits missed then fails loudly. Without it, wasi-libc's `pthread_create`
