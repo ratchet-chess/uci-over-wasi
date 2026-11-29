@@ -30,14 +30,35 @@ export type ThreadData = {
 /** what a thread posts main.ts: a thread to start, or the module's end with its exit code */
 export type Note = { spawn: number; arg: number } | { exit: number };
 
-const data = workerData as ThreadData;
-const note = (n: Note) => parentPort!.postMessage(n);
-const write = (fd: number, bytes: Uint8Array) => {
-  for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at, bytes.length - at);
-};
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+/** writes every byte to `fd`, retrying when a non-blocking pipe returns EAGAIN, EWOULDBLOCK or EINTR */
+export function writeAll(
+  fd: number,
+  bytes: Uint8Array,
+  writer: (fd: number, buf: Uint8Array, offset: number, length: number) => number = writeSync,
+  wait: () => void = () => {
+    Atomics.wait(pause, 0, 0, 1);
+  },
+): void {
+  for (let at = 0; at < bytes.length; ) {
+    try {
+      at += writer(fd, bytes, at, bytes.length - at);
+    } catch (e: unknown) {
+      const code = (e as { code?: string } | null)?.code;
+      if (code === "EAGAIN" || code === "EWOULDBLOCK" || code === "EINTR") {
+        wait();
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
+const write = (fd: number, bytes: Uint8Array) => writeAll(fd, bytes);
 
 /** runs this thread's part of the module; returns its exit code, if it ends the module */
-function run(module: WebAssembly.Module): number | undefined {
+function run(data: ThreadData, note: (n: Note) => void, module: WebAssembly.Module): number | undefined {
   if (!data.memory) return runModule(module, new Ring(data.ring), data.args, write);
   const ids = new Int32Array(data.ids);
   // main.ts starts the thread; the id is the module's at once, as wasi-threads asks
@@ -51,11 +72,15 @@ function run(module: WebAssembly.Module): number | undefined {
   return runThread(module, new Ring(data.ring), data.args, write, { memory: data.memory, spawn: data.spawns ? spawn : NO_SPAWN }, data.origin, thread);
 }
 
-let code: number | undefined = 1;
-try {
-  code = run(data.module);
-} catch (e) {
-  process.stderr.write(`${data.tid === undefined ? "engine" : `thread ${data.tid}`} error: ${(e as Error).stack ?? e}\n`);
+if (parentPort && workerData) {
+  const data = workerData as ThreadData;
+  const note = (n: Note) => parentPort!.postMessage(n);
+  let code: number | undefined = 1;
+  try {
+    code = run(data, note, data.module);
+  } catch (e) {
+    process.stderr.write(`${data.tid === undefined ? "engine" : `thread ${data.tid}`} error: ${(e as Error).stack ?? e}\n`);
+  }
+  // a spawned thread that returns ends itself alone; any other end ends the module, and every thread
+  if (code !== undefined) note({ exit: code });
 }
-// a spawned thread that returns ends itself alone; any other end ends the module, and every thread
-if (code !== undefined) note({ exit: code });

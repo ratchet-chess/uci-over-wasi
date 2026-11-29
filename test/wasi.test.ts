@@ -19,6 +19,7 @@ import {
   wasiImports,
 } from "../host/wasi/wasi.ts";
 import { featuresOf } from "../host/wasi/features.ts";
+import { writeAll } from "../host/wasi/thread.ts";
 
 const HEADER = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
@@ -566,5 +567,53 @@ describe("featuresOf", () => {
 
     assert.throws(() => featuresOf(new Uint8Array([...HEADER, 10, 20, 1, 2])), /truncated section/);
     assert.throws(() => featuresOf(new Uint8Array([...HEADER, 10, 3, 1, 10, 0])), /truncated function body/);
+  });
+});
+
+describe("writeAll", () => {
+  it("retries EAGAIN, EWOULDBLOCK and EINTR across partial writes", () => {
+    const payload = new TextEncoder().encode("bestmove e2e4\n");
+    const out: number[] = [];
+    const faults = ["EAGAIN", "EWOULDBLOCK", "EINTR"];
+    let waits = 0;
+    let calls = 0;
+    writeAll(
+      1,
+      payload,
+      (_fd, buf, offset, length) => {
+        calls++;
+        if (calls === 1 || calls === 3 || calls === 5) {
+          const err = Object.assign(new Error("retry"), { code: faults.shift() });
+          throw err;
+        }
+        const chunk = Math.min(4, length);
+        for (let i = 0; i < chunk; i++) out.push(buf[offset + i]);
+        return chunk;
+      },
+      () => {
+        waits++;
+      },
+    );
+    assert.equal(waits, 3);
+    assert.equal(new TextDecoder().decode(new Uint8Array(out)), "bestmove e2e4\n");
+  });
+
+  it("rethrows non-transient write errors immediately", () => {
+    let waits = 0;
+    assert.throws(
+      () =>
+        writeAll(
+          1,
+          new Uint8Array([65]),
+          () => {
+            throw Object.assign(new Error("broken pipe"), { code: "EPIPE" });
+          },
+          () => {
+            waits++;
+          },
+        ),
+      /broken pipe/,
+    );
+    assert.equal(waits, 0);
   });
 });
