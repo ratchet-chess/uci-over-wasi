@@ -38,6 +38,9 @@ return before it. Each file's header has the rules in full.
    the helper reports a stop on the first poll (Sentinel 2.0).
 4. **Pass `unbounded` correctly.** It is true for `go infinite`, while pondering, and for a `go` with no limit
    the engine acts on. The helper then ends the search at the end of input, and leaves a bounded one alone.
+   Take it from the `go` command as the UCI loop parsed it. An engine's own limits can hide it: one gives
+   `go infinite` a time limit of `i32::MAX` milliseconds (Velvet 8.1.1), another keeps a depth limit from an
+   earlier `go`, so its infinite search ends by itself and waits for its `stop` (Altair 7.0.0).
    Every `go` gets a `bestmove`: where the engine rejects a bare `go`, read it as `go infinite` under the guard
    (Carp 3.0.1).
 5. **Replace each busy-wait with the helper's wait.** A finished `go infinite` or ponder search waits there
@@ -73,7 +76,9 @@ return before it. Each file's header has the rules in full.
   `requires=exception-handling` (Topple 0.8.1). Do the same where it throws in too many places to replace. Add
   `-flto`: the sysroot's prebuilt libraries for exceptions use `try_table`, the code clang emits uses the legacy
   form, and a runtime refuses a module with both. With `-flto` the link takes the sysroot's bitcode libc++, built
-  in the module's form.
+  in the module's form. Link with `-Wl,-mllvm,-wasm-enable-eh` too: the link-time code generator does not get
+  `-fwasm-exceptions`, and without it compiles every `catch` away, so a throw ends the module (Texel 1.12). Test a
+  throw that the engine catches.
 - **Code that only g++ accepts.** clang finds some comparisons ambiguous among C++20's rewritten operators, where
   g++ takes a member. Add the exact overload under the guard (Clover 9.1).
 - **No common symbols.** A wasm object has none, so `-fcommon` does not merge a global that a header defines. Under
