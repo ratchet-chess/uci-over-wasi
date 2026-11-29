@@ -19,11 +19,14 @@ typedef struct {
     size_t len, cap;
 } Bytes;
 
-static Bytes raw;   /* stdin's bytes not yet split into lines */
-static Bytes queue; /* whole lines, each ended by '\n', that wait for uci_getline */
-static Bytes given; /* the line uci_getline last returned */
-static Bytes seen;  /* the line a poll is looking at */
-static int at_end;  /* stdin has ended */
+static Bytes raw;         /* stdin's bytes not yet split into lines */
+static Bytes queue;       /* whole lines, each ended by '\n', that wait for uci_getline */
+static Bytes given;       /* the line uci_getline last returned */
+static Bytes seen;        /* the line a poll is looking at */
+static Bytes replay;      /* queued lines re-checked when a new search polls */
+static int at_end;        /* stdin has ended */
+static size_t queued_go;  /* number of `go` lines currently in queue */
+static int queue_dirty;   /* uci_getline popped from queue while lines remained */
 
 static void fail(const char *why)
 {
@@ -83,6 +86,7 @@ static void fill(void)
 /* moves the first line of `from` into `line`, without its line end; returns whether one was there */
 static int take_line(Bytes *from, Bytes *line)
 {
+    if (from->len == 0) return 0;
     char *nl = memchr(from->at, '\n', from->len);
     if (!nl) return 0;
     size_t n = (size_t)(nl - from->at);
@@ -103,41 +107,110 @@ static void end_last_line(void)
     if (at_end && raw.len > 0 && raw.at[raw.len - 1] != '\n') append(&raw, "\n", 1);
 }
 
-/* whether the first word of the line a poll is looking at is `word` */
-static int is_command(const char *word)
+/* whether the first word of `line` is `word` (delimited by ASCII space or tab) */
+static int is_word(const char *line, const char *word)
 {
-    const char *p = seen.at;
+    const char *p = line;
     size_t n = strlen(word);
     while (*p == ' ' || *p == '\t') p++;
     return strncmp(p, word, n) == 0 && (p[n] == '\0' || p[n] == ' ' || p[n] == '\t');
 }
 
-const char *uci_getline(void)
+static int is_space(char c)
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+static int word_eq(const char *p, size_t len, const char *word)
+{
+    return strlen(word) == len && memcmp(p, word, len) == 0;
+}
+
+static const char *next_line(int keep_lf)
 {
     for (;;) {
-        if (take_line(&queue, &given) || take_line(&raw, &given)) return given.at;
+        int from_queue = take_line(&queue, &given);
+        if (from_queue || take_line(&raw, &given)) {
+            if (from_queue) {
+                if (is_word(given.at, "go") && queued_go > 0) queued_go--;
+                queue_dirty = queue.len > 0;
+            }
+            if (keep_lf) {
+                append(&given, "\n", 1);
+                reserve(&given, 1);
+                given.at[given.len] = '\0';
+            }
+            return given.at;
+        }
         if (at_end) return NULL;
         fill();
         end_last_line();
     }
 }
 
-/* splits raw into lines and acts on each or queues it; returns what it heard */
+const char *uci_getline(void)
+{
+    return next_line(0);
+}
+
+const char *uci_getline_lf(void)
+{
+    return next_line(1);
+}
+
+int uci_go_is_unbounded(const char *line)
+{
+    if (!line) return 0;
+    const char *p = line;
+    while (*p && is_space(*p)) p++;
+    const char *start = p;
+    while (*p && !is_space(*p)) p++;
+    if (!word_eq(start, (size_t)(p - start), "go")) return 0;
+    int bounded = 0;
+    for (;;) {
+        while (*p && is_space(*p)) p++;
+        if (!*p) return !bounded;
+        start = p;
+        while (*p && !is_space(*p)) p++;
+        size_t len = (size_t)(p - start);
+        if (word_eq(start, len, "infinite") || word_eq(start, len, "ponder")) return 1;
+        if (word_eq(start, len, "wtime") || word_eq(start, len, "btime") ||
+            word_eq(start, len, "movetime") || word_eq(start, len, "depth") ||
+            word_eq(start, len, "nodes") || word_eq(start, len, "mate") ||
+            word_eq(start, len, "perft")) {
+            bounded = 1;
+        }
+    }
+}
+
+/* splits raw (and any leftover queued lines after a popped line) into lines and acts on or queues each */
 static int handle_lines(int unbounded)
 {
     int heard = 0;
-    while (take_line(&raw, &seen)) {
-        if (is_command("isready") && queue.len == 0) {
-            fputs("readyok\n", stdout);
-            fflush(stdout);
-        } else if (is_command("stop")) {
-            heard |= UCI_STOP;
-        } else if (is_command("ponderhit")) {
-            heard |= UCI_PONDERHIT;
-        } else {
-            if (is_command("quit")) heard |= UCI_STOP | UCI_QUIT;
-            append(&queue, seen.at, seen.len);
-            append(&queue, "\n", 1);
+    if (queue_dirty) {
+        Bytes tmp = replay;
+        replay = queue;
+        queue = tmp;
+        queue.len = 0;
+        queued_go = 0;
+        queue_dirty = 0;
+    }
+    Bytes *sources[2] = { &replay, &raw };
+    for (int s = 0; s < 2; s++) {
+        while (take_line(sources[s], &seen)) {
+            if (is_word(seen.at, "isready") && queue.len == 0) {
+                fputs("readyok\n", stdout);
+                fflush(stdout);
+            } else if (is_word(seen.at, "stop") && queued_go == 0) {
+                heard |= UCI_STOP;
+            } else if (is_word(seen.at, "ponderhit") && queued_go == 0) {
+                heard |= UCI_PONDERHIT;
+            } else {
+                if (is_word(seen.at, "quit")) heard |= UCI_STOP | UCI_QUIT;
+                if (is_word(seen.at, "go")) queued_go++;
+                append(&queue, seen.at, seen.len);
+                append(&queue, "\n", 1);
+            }
         }
     }
     if (at_end && unbounded) heard |= UCI_STOP;
@@ -158,6 +231,8 @@ int uci_wait(void)
     int heard = uci_poll(1);
     if (heard || at_end) return heard;
     if (input_ready(1)) return uci_poll(1);
+    at_end = 1;
+    end_last_line();
     return handle_lines(1);
 }
 

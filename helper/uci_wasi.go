@@ -71,9 +71,12 @@ func fdRead(fd int32, iovs unsafe.Pointer, iovsLen uint32, nread unsafe.Pointer)
 func pollOneoff(in unsafe.Pointer, out unsafe.Pointer, nsubs uint32, nevents unsafe.Pointer) uint32
 
 var (
-	raw   []byte // stdin's bytes not yet split into lines
-	queue []byte // whole lines, each ended by '\n', that wait for Getline
-	atEnd bool   // stdin has ended
+	raw        []byte // stdin's bytes not yet split into lines
+	queue      []byte // whole lines, each ended by '\n', that wait for Getline
+	replay     []byte // queued lines re-checked when a new search polls
+	atEnd      bool   // stdin has ended
+	queuedGo   int    // number of `go` lines currently in queue
+	queueDirty bool   // Getline popped from queue while lines remained
 
 	// preview 1's subscription (48 bytes) and event (32 bytes), as words; package
 	// variables, so a poll allocates nothing
@@ -148,12 +151,56 @@ func isCommand(line, word string) bool {
 	return len(line) == len(word) || line[len(word)] == ' ' || line[len(word)] == '\t'
 }
 
+// GoIsUnbounded reports whether line is an unbounded go command: go infinite,
+// go ponder, or a go with none of wtime, btime, movetime, depth, nodes, mate,
+// or perft.
+func GoIsUnbounded(line string) bool {
+	nextWord := func() (string, bool) {
+		i := 0
+		for i < len(line) && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r' || line[i] == '\n') {
+			i++
+		}
+		line = line[i:]
+		if len(line) == 0 {
+			return "", false
+		}
+		j := 0
+		for j < len(line) && line[j] != ' ' && line[j] != '\t' && line[j] != '\r' && line[j] != '\n' {
+			j++
+		}
+		w := line[:j]
+		line = line[j:]
+		return w, true
+	}
+	first, ok := nextWord()
+	if !ok || first != "go" {
+		return false
+	}
+	bounded := false
+	for {
+		w, ok := nextWord()
+		if !ok {
+			return !bounded
+		}
+		switch w {
+		case "infinite", "ponder":
+			return true
+		case "wtime", "btime", "movetime", "depth", "nodes", "mate", "perft":
+			bounded = true
+		}
+	}
+}
+
 // Getline returns the next line of input, without its line end: a line queued
 // during a search first, else it waits for one. ok is false at the end of input.
 // A line end is a line feed, with or without a carriage return before it.
 func Getline() (line string, ok bool) {
 	for {
 		if line, ok = takeLine(&queue); ok {
+			if isCommand(line, "go") && queuedGo > 0 {
+				queuedGo--
+			}
+			queueDirty = len(queue) > 0
 			return line, true
 		}
 		if line, ok = takeLine(&raw); ok {
@@ -166,27 +213,37 @@ func Getline() (line string, ok bool) {
 	}
 }
 
-// handleLines splits raw into lines and acts on each or queues it; it returns what it heard.
+// handleLines splits raw (and leftover queued lines after a popped line) into lines and acts on or queues each.
 func handleLines(unbounded bool) int {
 	heard := 0
-	for {
-		line, ok := takeLine(&raw)
-		if !ok {
-			break
-		}
-		switch {
-		case isCommand(line, "isready") && len(queue) == 0:
-			os.Stdout.WriteString("readyok\n")
-		case isCommand(line, "stop"):
-			heard |= Stop
-		case isCommand(line, "ponderhit"):
-			heard |= Ponderhit
-		default:
-			if isCommand(line, "quit") {
-				heard |= Stop | Quit
+	if queueDirty {
+		replay, queue = queue, replay[:0]
+		queuedGo = 0
+		queueDirty = false
+	}
+	for _, src := range []*[]byte{&replay, &raw} {
+		for {
+			line, ok := takeLine(src)
+			if !ok {
+				break
 			}
-			queue = append(queue, line...)
-			queue = append(queue, '\n')
+			switch {
+			case isCommand(line, "isready") && len(queue) == 0:
+				os.Stdout.WriteString("readyok\n")
+			case isCommand(line, "stop") && queuedGo == 0:
+				heard |= Stop
+			case isCommand(line, "ponderhit") && queuedGo == 0:
+				heard |= Ponderhit
+			default:
+				if isCommand(line, "quit") {
+					heard |= Stop | Quit
+				}
+				if isCommand(line, "go") {
+					queuedGo++
+				}
+				queue = append(queue, line...)
+				queue = append(queue, '\n')
+			}
 		}
 	}
 	if atEnd && unbounded {
@@ -220,6 +277,10 @@ func Wait() int {
 	}
 	if inputReady(true) {
 		return Poll(true)
+	}
+	atEnd = true
+	if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+		raw = append(raw, '\n')
 	}
 	return handleLines(true)
 }

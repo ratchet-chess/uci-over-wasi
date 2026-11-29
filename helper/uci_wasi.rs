@@ -74,6 +74,10 @@ struct Input {
     queue: VecDeque<String>,
     /// stdin has ended
     at_end: bool,
+    /// number of `go` lines currently in `queue`
+    queued_go: usize,
+    /// `getline` popped from `queue` while lines remained
+    queue_dirty: bool,
 }
 
 thread_local! {
@@ -100,6 +104,35 @@ fn input_ready(wait: bool) -> bool {
     (0..n as usize).any(|i| events.0[32 * i] == 1)
 }
 
+/// First ASCII space/tab-delimited word of `line`.
+fn first_word(line: &str) -> Option<&str> {
+    let s = line.trim_start_matches([' ', '\t']);
+    if s.is_empty() {
+        return None;
+    }
+    let end = s.find([' ', '\t']).unwrap_or(s.len());
+    Some(&s[..end])
+}
+
+/// Whether `line` is an unbounded `go` command: `go infinite`, `go ponder`, or a `go`
+/// with none of `wtime`, `btime`, `movetime`, `depth`, `nodes`, `mate`, or `perft`.
+pub fn go_is_unbounded(line: &str) -> bool {
+    let mut words = line.split([' ', '\t', '\r', '\n']).filter(|w| !w.is_empty());
+    if words.next() != Some("go") {
+        return false;
+    }
+    let mut bounded = false;
+    for w in words {
+        if matches!(w, "infinite" | "ponder") {
+            return true;
+        }
+        if matches!(w, "wtime" | "btime" | "movetime" | "depth" | "nodes" | "mate" | "perft") {
+            bounded = true;
+        }
+    }
+    !bounded
+}
+
 impl Input {
     /// Reads once into `raw`; a read of nothing is the end of input, where a last
     /// line with no line end still counts as a line.
@@ -124,20 +157,30 @@ impl Input {
         Some(String::from_utf8_lossy(&line).trim_end_matches(['\n', '\r']).to_string())
     }
 
-    /// Splits `raw` into lines and acts on each or queues it; returns what it heard.
+    /// Splits `raw` (and leftover queued lines after a popped line) into lines and acts on or queues each.
     fn handle_lines(&mut self, unbounded: bool) -> u32 {
         let mut heard = 0;
-        while let Some(line) = self.take_line() {
-            match line.split_whitespace().next() {
+        let mut replay = if self.queue_dirty {
+            self.queued_go = 0;
+            self.queue_dirty = false;
+            std::mem::take(&mut self.queue)
+        } else {
+            VecDeque::new()
+        };
+        while let Some(line) = replay.pop_front().or_else(|| self.take_line()) {
+            match first_word(&line) {
                 Some("isready") if self.queue.is_empty() => {
                     println!("readyok");
                     std::io::stdout().flush().ok();
                 }
-                Some("stop") => heard |= STOP,
-                Some("ponderhit") => heard |= PONDERHIT,
+                Some("stop") if self.queued_go == 0 => heard |= STOP,
+                Some("ponderhit") if self.queued_go == 0 => heard |= PONDERHIT,
                 word => {
                     if word == Some("quit") {
                         heard |= STOP | QUIT;
+                    }
+                    if word == Some("go") {
+                        self.queued_go += 1;
                     }
                     self.queue.push_back(line);
                 }
@@ -162,7 +205,14 @@ impl Input {
 /// line feed, with or without a carriage return before it.
 pub fn getline() -> Option<String> {
     INPUT.with_borrow_mut(|input| loop {
-        if let Some(line) = input.queue.pop_front().or_else(|| input.take_line()) {
+        if let Some(line) = input.queue.pop_front() {
+            if first_word(&line) == Some("go") && input.queued_go > 0 {
+                input.queued_go -= 1;
+            }
+            input.queue_dirty = !input.queue.is_empty();
+            return Some(line);
+        }
+        if let Some(line) = input.take_line() {
             return Some(line);
         }
         if input.at_end {
@@ -195,6 +245,10 @@ pub fn wait() -> u32 {
         }
         if input_ready(true) {
             return input.poll(true);
+        }
+        input.at_end = true;
+        if input.raw.last().is_some_and(|&b| b != b'\n') {
+            input.raw.push(b'\n');
         }
         input.handle_lines(true)
     })

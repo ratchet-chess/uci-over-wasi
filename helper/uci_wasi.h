@@ -67,6 +67,19 @@ enum {
 const char *uci_getline(void);
 
 /*
+ * Like uci_getline, but retains a trailing '\n' (with any preceding '\r'
+ * removed) for fgets-style UCI parsers.
+ */
+const char *uci_getline_lf(void);
+
+/*
+ * Nonzero iff `line` is an unbounded `go` command: `go infinite`, `go ponder`,
+ * or a `go` with none of `wtime`, `btime`, `movetime`, `depth`, `nodes`,
+ * `mate`, or `perft`.
+ */
+int uci_go_is_unbounded(const char *line);
+
+/*
  * Handles the input that waits now, without waiting for more. It answers an
  * isready that has no line queued ahead of it, reports stop, quit and ponderhit
  * in its result, and queues every other line, in order, for uci_getline.
