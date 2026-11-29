@@ -1,0 +1,8 @@
+# Velvet 8.1.1, by Martin Honert. Its files and Cargo.toml state the GPL, version 3 or any later version.
+url=https://github.com/mhonert/velvet-chess
+commit=7332f2fed1af2d09cf2a6c2b15f8c3ccacd5a20d
+license=GPL-3.0-or-later
+module=velvet.wasm
+# Its bench is a UCI command, and the native engine reads stdin in a loop that does not end at the end of input.
+compare=positions
+go="depth 12"
