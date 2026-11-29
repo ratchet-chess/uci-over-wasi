@@ -30,7 +30,7 @@ where, ask the user.
 - `tools/release.ts`: the release tags: the folder a tag builds, the folders with no tag, `meta-r<N>` bundle tags, and a checked module against its folder's latest release. Gitea's CI tags each untagged folder after a green push to main.
 - `tools/positions.ts`: a build's moves and node counts over a position file.
 - `tools/toolchains.sh` and `tools/toolchains.txt`: the pinned toolchains.
-- `tools/vendor.ts`: copies the host into another repo.
+- `tools/vendor.ts`: copies the host into another repo; `--tree` copies the helper, the checker and its host at their own paths.
 - `test/`: unit tests for `host/wasi/` and `tools/`.
 - `adapted/<engine>-<version>/`: one adapted engine.
 
@@ -80,7 +80,7 @@ tools/adapted.sh check adapted/<folder>                   # both builds, their c
 
 ## Copies in other repos
 
-- **Another repo takes the host as a copy at a recorded commit.** `bun tools/vendor.ts <folder>` writes the copy and its `README.md`.
+- **Another repo takes the host as a copy at a recorded commit.** `bun tools/vendor.ts <folder>` writes the copy and its `README.md`. A repo that builds modules takes `--tree`, which keeps this repo's paths, so its builds make the same files as builds here.
 - **Fix the host here, then copy it again.** Never edit a copy.
 
 ## License
