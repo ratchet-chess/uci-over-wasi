@@ -16,10 +16,11 @@ if [ "$kind" = native ]; then
   g++ -std=c++17 $flags -march=nehalem -DTOPPLE_VER=\"0.8.1\" $sources "$state/tbprobe.o" -pthread -o "$out"
 else
   # Fathom's mmap is wasi-libc's emulation; a module opens no tablebase file. The engine parses its input with C++
-  # exceptions, which -fwasm-exceptions builds on wasm exception handling. The stack is 8 MiB, a native thread's.
+  # exceptions, which -fwasm-exceptions builds on wasm exception handling; -wasm-enable-eh gives the link-time code
+  # generator the same setting, which would otherwise compile every catch away. The stack is 8 MiB, a native thread's.
   $CC_WASI $flags -D_WASI_EMULATED_MMAN -c "$fathom/tbprobe.c" -o "$state/tbprobe.o"
   $CXX_WASI -std=c++17 $flags -fwasm-exceptions -I"$HELPER" -DTOPPLE_VER=\"0.8.1\" $sources "$state/tbprobe.o" \
-    "$HELPER_O" -lwasi-emulated-mman -lunwind -Wl,-z,stack-size=8388608 $WRAP -o "$out"
+    "$HELPER_O" -Wl,-mllvm,-wasm-enable-eh -lwasi-emulated-mman -lunwind -Wl,-z,stack-size=8388608 $WRAP -o "$out"
   # the module uses exception handling, and says so for its host
   printf 'requires=exception-handling\n' > "$state/declaration.txt"
   "$WASI_SDK/bin/llvm-objcopy" --add-section=uci_over_wasi="$state/declaration.txt" "$out"
