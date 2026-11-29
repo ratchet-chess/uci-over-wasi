@@ -1,12 +1,14 @@
 {
   "name": "Mantissa",
   "version": "3.7.2",
+  "eval": "nnue",
   "date": "2022-08-18",
   "year": 2022,
   "originalAuthors": [
     "Jeremy Wright"
   ],
   "originalLanguage": "Rust",
+  "originalLicenseNote": "Engine source under GPL-3.0-only; embeds the NNUE weights committed in its own repository, trained on Mantissa self-play games.",
   "upstreamTag": "v3.7.2",
   "cpwPage": "Mantissa",
   "blurb": "Mantissa 3.7.2 is an open-source Rust UCI chess engine by Jeremy Wright, begun in 2021 to explore chess programming and Rust. It combines magic bitboards and a selective alpha-beta search with an embedded 768 -> 256x2 -> 1 perspective-mirrored NNUE trained on Mantissa self-play games. Adapted to UCI over WASI on the poll helper with WebAssembly 128-bit SIMD.",

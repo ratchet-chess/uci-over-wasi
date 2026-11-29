@@ -1,6 +1,8 @@
 {
   "name": "Stockfish",
   "version": "11",
+  "historical": true,
+  "eval": "hce",
   "date": "2020-01-18",
   "year": 2020,
   "originalAuthors": [
@@ -14,6 +16,20 @@
   "upstreamTag": "sf_11",
   "cpwPage": "Stockfish",
   "blurb": "Stockfish 11 is the January 2020 release of Stockfish and the final major release built exclusively on its classical hand-crafted evaluation before NNUE arrived in Stockfish 12. Developed through Fishtest distributed SPRT testing, it pairs magic bitboards, aggressive LMR, singular extensions, ProbCut, and continuation and capture histories with a deeply tuned classical evaluator. Adapted to UCI over WASI from the pinned sf_11 commit.",
+  "results": [
+    {
+      "where": "TCEC Season 18 Superfinal (dev 202006170741)",
+      "result": "1st (53.5–46.5 vs LCZero; final classical Stockfish title)",
+      "date": "2020-07",
+      "kind": "match"
+    },
+    {
+      "where": "TCEC Season 16 Superfinal (dev 19092522)",
+      "result": "1st (54.5–45.5 vs AllieStein)",
+      "date": "2019-10",
+      "kind": "match"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build (Threads fixed to 1); no Syzygy tablebases (no filesystem in WASI).",
   "features": [
     {

@@ -1,6 +1,7 @@
 {
   "name": "Ethereal",
   "version": "12.75",
+  "eval": "hybrid",
   "date": "2020-10-09",
   "year": 2020,
   "originalAuthors": [

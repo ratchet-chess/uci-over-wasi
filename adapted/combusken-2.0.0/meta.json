@@ -1,6 +1,7 @@
 {
   "name": "Combusken",
   "version": "2.0.0",
+  "eval": "hybrid",
   "date": "2022-01-15",
   "year": 2022,
   "originalAuthors": [

@@ -1,6 +1,7 @@
 {
   "name": "Simbelmyne",
   "version": "1.10",
+  "eval": "hce",
   "date": "2024-08-22",
   "year": 2024,
   "originalAuthors": [

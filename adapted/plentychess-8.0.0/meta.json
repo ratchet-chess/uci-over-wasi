@@ -1,6 +1,7 @@
 {
   "name": "PlentyChess",
   "version": "8.0.0",
+  "eval": "nnue",
   "date": "2026-06-27",
   "year": 2026,
   "originalAuthors": [
@@ -10,6 +11,20 @@
   "originalLicenseNote": "Engine source under GPL-3.0; embeds the network 0178r.bin from https://github.com/Yoshie2000/PlentyNetworks (GPL-3.0).",
   "upstreamTag": "b-v8.0.0",
   "blurb": "PlentyChess 8.0.0 is the June 2026 release of Yoshie2000's GPL C++ UCI chess engine, developed with OpenBench testing on furybench and trained with bullet. It pairs singular, double and triple extensions with multi-cut, ProbCut, razoring, reverse futility, null-move, late-move, futility and SEE pruning, upcoming-repetition detection, and continuation histories with pawn, non-pawn and continuation correction histories with an embedded NNUE of threat, pawn-pair and 12 king-bucketed piece-square inputs, a 640-wide accumulator, then 16, 32 and 1 in 8 output buckets. Adapted to UCI over WASI on the poll helper, its SSSE3 net code compiled to WebAssembly SIMD through SIMDe.",
+  "results": [
+    {
+      "where": "TCEC Season 29 Premier Division (PlentyChess 7.0.55)",
+      "result": "5th (27/56, tied 4th)",
+      "date": "2026-03",
+      "kind": "tournament"
+    },
+    {
+      "where": "TCEC Cup 16 (PlentyChess 7.0.x)",
+      "result": "Quarterfinals (5th–8th)",
+      "date": "2026-01",
+      "kind": "tournament"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the worker's search run on the UCI thread and Threads fixed to 1; built by hand with the flags of the Makefile's ssse3 architecture, with the net laid out by the engine's own tool for that path; the SSSE3 path compiled through SIMDe to 128-bit WebAssembly SIMD, with node counts equal to the native AVX2 build's and to the release's bench; no Syzygy tablebases; Hash capped at 1024 MB.",
   "features": [
     {

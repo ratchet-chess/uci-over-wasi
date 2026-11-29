@@ -8,10 +8,13 @@
  *   bun tools/meta.ts adapted/stockfish-10 [--out dist/stockfish-10.meta.json]
  *   bun tools/meta.ts adapted/stockfish-10 --check
  *   bun tools/meta.ts --all --check
+ *   bun tools/meta.ts --bundle [--out dist/meta/adapted-meta.json]
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { latestTag } from "./release.ts";
 
 export interface ExternalSource {
   label: string;
@@ -51,9 +54,15 @@ export interface ProbeHint {
   defaultDepth: number;
 }
 
+export type EvalType = "hce" | "nnue" | "hybrid";
+
 export interface EngineMeta {
   kind: "adapted";
   buildBasis: "adapted-from-code";
+  /** true when this build is a notable historical milestone */
+  historical?: boolean;
+  /** evaluation paradigm */
+  eval?: EvalType;
   /** the engine's name as its authors write it, without the version: "Black Marlin", "pawnocchio" */
   name: string;
   /** the upstream version the folder adapts, as its authors write it: "9.0", "III" */
@@ -87,6 +96,8 @@ export interface PinFields {
 interface SidecarMeta {
   name: string;
   version: string;
+  historical?: boolean;
+  eval?: EvalType;
   date: string;
   year: number;
   originalAuthors: string[];
@@ -106,9 +117,12 @@ const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "obj
 const isNonEmptyStr = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0;
 const GROUPS = new Set(["Board", "Search", "Ordering", "Evaluation", "Tables"]);
 const RESULT_KINDS = new Set(["tournament", "match", "rating"]);
+const EVAL_TYPES = new Set(["hce", "nnue", "hybrid"]);
 const SIDECAR_KEYS = new Set([
   "name",
   "version",
+  "historical",
+  "eval",
   "date",
   "year",
   "originalAuthors",
@@ -195,6 +209,12 @@ function parseSidecar(path: string): SidecarMeta {
   }
   if (!isNonEmptyStr(raw.name)) throw new Error(`${path}: missing name`);
   if (!isNonEmptyStr(raw.version)) throw new Error(`${path}: missing version`);
+  if (raw.historical !== undefined && typeof raw.historical !== "boolean") {
+    throw new Error(`${path}: historical must be a boolean`);
+  }
+  if (raw.eval !== undefined && (typeof raw.eval !== "string" || !EVAL_TYPES.has(raw.eval))) {
+    throw new Error(`${path}: eval must be one of hce, nnue, hybrid`);
+  }
   if (typeof raw.date !== "string" || !/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(raw.date)) {
     throw new Error(`${path}: missing or invalid date`);
   }
@@ -369,6 +389,8 @@ export function buildAdaptedMeta(
   const meta: EngineMeta = {
     kind: "adapted",
     buildBasis: "adapted-from-code",
+    ...(sidecar.historical ? { historical: true } : {}),
+    ...(sidecar.eval ? { eval: sidecar.eval } : {}),
     name: sidecar.name,
     version: sidecar.version,
     date: sidecar.date,
@@ -409,11 +431,59 @@ export function buildAdaptedMeta(
   return { meta, cpwChecked };
 }
 
+/** Combined metadata bundle published on `meta-r<N>` releases for GUI consumers. */
+export interface MetaBundle {
+  format: 1;
+  engines: Record<string, EngineMeta>;
+}
+
+function gitTagsOf(root: string): string[] {
+  try {
+    return execFileSync("git", ["-C", root, "tag", "--list"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\n")
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Builds and validates the combined metadata bundle across every `adapted/*` folder, linking each
+ * folder's adaptation URL to its latest release tag (from `tags` or git tags, falling back to id).
+ */
+export function buildMetaBundle(
+  repoRoot?: string,
+  tags?: readonly string[],
+): { bundle: MetaBundle; count: number; cpwChecked: boolean } {
+  const root = repoRoot ? resolve(repoRoot) : resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const adaptedDir = join(root, "adapted");
+  const entries = readdirSync(adaptedDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(adaptedDir, e.name, "pin")))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  if (entries.length === 0) throw new Error("no adapted/*/pin folders found");
+
+  const resolvedTags = tags ?? gitTagsOf(root);
+  const engines: Record<string, EngineMeta> = {};
+  let cpwChecked = false;
+  for (const entry of entries) {
+    const id = entry.name;
+    const tag = latestTag(id, resolvedTags) ?? id;
+    const { meta, cpwChecked: checked } = buildAdaptedMeta(join(adaptedDir, id), root, tag);
+    if (checked) cpwChecked = true;
+    engines[id] = meta;
+  }
+  return { bundle: { format: 1, engines }, count: entries.length, cpwChecked };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const check = args.includes("--check");
   const all = args.includes("--all");
+  const bundle = args.includes("--bundle");
   const outIdx = args.indexOf("--out");
   let outPath: string | undefined;
   if (outIdx >= 0) {
@@ -424,7 +494,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
   }
 
-  if (all) {
+  if (bundle) {
+    const { bundle: data, count, cpwChecked } = buildMetaBundle(root);
+    const json = `${JSON.stringify(data, null, 2)}\n`;
+    if (outPath) {
+      mkdirSync(dirname(outPath), { recursive: true });
+      writeFileSync(outPath, json);
+      console.error(`wrote ${outPath} (${count} engines${cpwChecked ? ", CPW verified" : ""})`);
+    } else {
+      process.stdout.write(json);
+    }
+  } else if (all) {
     const adaptedDir = join(root, "adapted");
     const entries = readdirSync(adaptedDir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && existsSync(join(adaptedDir, e.name, "pin")))

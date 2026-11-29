@@ -1,6 +1,7 @@
 {
   "name": "Topple",
   "version": "0.8.1",
+  "eval": "hce",
   "date": "2021-08-30",
   "year": 2021,
   "originalAuthors": [
@@ -93,7 +94,7 @@
     {
       "key": "Pawn_Hash_Table",
       "label": "Pawn Hash Table",
-      "group": "Evaluation",
+      "group": "Tables",
       "implementation": "Pawn structure and king-pawn terms cached by a king-and-pawn hash."
     },
     {

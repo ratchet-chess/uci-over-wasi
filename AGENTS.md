@@ -24,10 +24,10 @@ where, ask the user.
 - `host/wasi/`: the reference host: under Bun and Node (`main.ts`, `thread.ts`), in a page (`browser.ts`), the WASI calls both answer (`wasi.ts`), the feature decoder (`features.ts`), and the shared checker (`check.ts`, `check-browser.ts`, `check-worker.ts`).
 - `tools/wasi-check.ts`: the CLI driver for `host/wasi/check.ts`. `tools/wasm-features.ts` prints `host/wasi/features.ts`.
 - `tools/adapted.sh`: fetches, builds, compares and checks one adapted engine. Its header states the form of a folder of `adapted/`.
-- `tools/meta.ts`: combines an adapted folder's `pin` and `meta.json` into public `<id>.meta.json` provenance metadata for GUIs (`--check`, `--all`), and validates CPW keys and `#Section` anchors when `vendor/cpw/pages` is present.
+- `tools/meta.ts`: combines an adapted folder's `pin` and `meta.json` into public `<id>.meta.json` provenance metadata for GUIs (`--check`, `--all`, `--bundle`), and validates CPW keys and `#Section` anchors when `vendor/cpw/pages` is present.
 - `tools/package.ts`: packages a checked adapted module into `<out>/<id>/` with `<id>.wasm`, `<id>.meta.json`, `<id>-LICENSE.txt`, `<id>-source.tar.gz` (for copyleft engines), and `SHA256SUMS`.
-- `.github/workflows/release.yml`: GitHub Actions release workflow, run from a per-engine tag (`<id>`, and `<id>-r<N>` for a revision), guarded for GitHub alone, building, checking and publishing the packaged assets. `release-pending.yml` dispatches it from each tag that has no release.
-- `tools/release.ts`: the release tags: the folder a tag builds, the folders with no tag, and a checked module against its folder's latest release. Gitea's CI tags each untagged folder after a green push to main.
+- `.github/workflows/release.yml`: GitHub Actions release workflow, run from a per-engine tag (`<id>`, and `<id>-r<N>` for a revision), guarded for GitHub alone, building, checking and publishing the packaged assets. `meta-release.yml` publishes a combined `adapted-meta.json` bundle from a `meta-r<N>` tag without rebuilding modules. `release-pending.yml` dispatches both from pending tags.
+- `tools/release.ts`: the release tags: the folder a tag builds, the folders with no tag, `meta-r<N>` bundle tags, and a checked module against its folder's latest release. Gitea's CI tags each untagged folder after a green push to main.
 - `tools/positions.ts`: a build's moves and node counts over a position file.
 - `tools/toolchains.sh` and `tools/toolchains.txt`: the pinned toolchains.
 - `tools/vendor.ts`: copies the host into another repo.

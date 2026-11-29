@@ -1,6 +1,7 @@
 {
   "name": "Stockfish",
   "version": "19",
+  "eval": "nnue",
   "date": "2026-09-05",
   "year": 2026,
   "originalAuthors": [
@@ -15,6 +16,14 @@
   "upstreamTag": "sf_19",
   "cpwPage": "Stockfish",
   "blurb": "Stockfish 19 is the September 2026 release of Stockfish, developed through Fishtest distributed SPRT testing. It pairs magic bitboards, singular extensions scaled by their margin, multi-cut and negative extensions, ProbCut, razoring, futility, null-move and SEE pruning, upcoming-repetition detection, and continuation, capture, pawn and low-ply histories with correction histories, all evaluated by a single embedded NNUE with threat, king-relative and pawn-pair inputs. Adapted to UCI over WASI from the pinned sf_19 commit, following its own Emscripten WebAssembly architecture with SIMDe in place of Emscripten's x86 headers.",
+  "results": [
+    {
+      "where": "TCEC Season 29 Superfinal (SF dev)",
+      "result": "1st (59–41 vs Reckless; 19th TCEC title)",
+      "date": "2026-04",
+      "kind": "match"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the thread pool's jobs run on the UCI thread and Threads fixed to 1; the Makefile's wasm32 architecture (the SSE4.1 path with its WebAssembly intrinsics, sloppy atomics), compiled with SIMDe to 128-bit WebAssembly SIMD, with node counts equal to the native AVX2 build's and to the release's bench; a finished infinite or ponder search waits in the helper for its stop; no Syzygy tablebases; Hash capped at 1024 MB.",
   "features": [
     {

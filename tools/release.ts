@@ -19,6 +19,35 @@ import { fileURLToPath } from "node:url";
 import { parsePin, REPO_URL } from "./meta.ts";
 
 const REVISION = /^(.+)-r([2-9]|[1-9][0-9]+)$/;
+const META_TAG = /^meta-r([1-9][0-9]*)$/;
+
+/** the revision number of a metadata bundle tag (`meta-r1`, `meta-r2`, ...), or undefined */
+export function metaRevisionOf(tag: string): number | undefined {
+  const m = META_TAG.exec(tag);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** whether `tag` is a valid metadata bundle release tag (`meta-r<N>`, N from 1) */
+export function isMetaTag(tag: string): boolean {
+  return metaRevisionOf(tag) !== undefined;
+}
+
+/** the highest `meta-r<N>` tag among `tags`, or undefined when none exist */
+export function latestMetaTag(tags: readonly string[]): string | undefined {
+  let best = 0;
+  for (const tag of tags) {
+    const rev = metaRevisionOf(tag);
+    if (rev !== undefined && rev > best) best = rev;
+  }
+  return best > 0 ? `meta-r${best}` : undefined;
+}
+
+/** the tag the next metadata bundle release takes (`meta-r1`, then `meta-r2`, ...) */
+export function nextMetaTag(tags: readonly string[]): string {
+  const latest = latestMetaTag(tags);
+  const rev = latest ? (metaRevisionOf(latest) ?? 0) : 0;
+  return `meta-r${rev + 1}`;
+}
 
 /** the folder that `tag` releases, or undefined when it names none of `folders` */
 export function folderOfTag(tag: string, folders: ReadonlySet<string>): string | undefined {
@@ -121,10 +150,20 @@ if (import.meta.main) {
   } else if (cmd === "untagged" && !arg) {
     const all = tags();
     for (const id of [...folders()].sort()) if (!latestTag(id, all)) console.log(id);
+  } else if (cmd === "meta-tag" && arg) {
+    if (!isMetaTag(arg)) {
+      console.error(`${arg} is not a metadata bundle tag (meta-r<N>)`);
+      process.exit(1);
+    }
+    console.log(arg);
+  } else if (cmd === "next-meta" && !arg) {
+    console.log(nextMetaTag(tags()));
   } else if (cmd === "compare" && arg) {
     await compare(arg);
   } else {
-    console.error("usage: bun tools/release.ts folder <tag> | untagged | compare <adapted/folder>");
+    console.error(
+      "usage: bun tools/release.ts folder <tag> | untagged | meta-tag <tag> | next-meta | compare <adapted/folder>",
+    );
     process.exit(2);
   }
 }

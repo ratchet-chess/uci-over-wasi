@@ -39,14 +39,30 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Dispatch release.yml from each pending tag
+      - name: Dispatch release workflows from each pending tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
           runs=$(gh run list --workflow release.yml --limit 1000 --json headBranch,headSha,conclusion --jq '.[] | "\(.headBranch) \(.headSha) \(.conclusion)"')
+          meta_runs=$(gh run list --workflow meta-release.yml --limit 1000 --json headBranch,headSha,conclusion --jq '.[] | "\(.headBranch) \(.headSha) \(.conclusion)"')
           for tag in $(git tag --list); do
+            if bun tools/release.ts meta-tag "$tag" >/dev/null 2>&1; then
+              if printf '%s\n' "$releases" | grep -qxF "$tag"; then continue; fi
+              sha=$(git rev-list -n 1 "$tag")
+              if printf '%s\n' "$meta_runs" | grep -qxF "$tag $sha failure"; then
+                echo "::warning::$tag: its meta-release run failed; fix and tag the next meta-r<N>, or dispatch meta-release.yml again"
+                continue
+              fi
+              if printf '%s\n' "$meta_runs" | grep -q "^$tag $sha "; then
+                echo "$tag: a meta-release run exists"
+                continue
+              fi
+              echo "dispatching meta-release.yml from $tag"
+              gh workflow run meta-release.yml --ref "$tag" -f tag="$tag" -f publish=true
+              continue
+            fi
             bun tools/release.ts folder "$tag" >/dev/null 2>&1 || continue
             if printf '%s\n' "$releases" | grep -qxF "$tag"; then continue; fi
             sha=$(git rev-list -n 1 "$tag")

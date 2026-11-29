@@ -1,6 +1,7 @@
 {
   "name": "Altair",
   "version": "7.0.0",
+  "eval": "nnue",
   "date": "2024-02-17",
   "year": 2024,
   "originalAuthors": [

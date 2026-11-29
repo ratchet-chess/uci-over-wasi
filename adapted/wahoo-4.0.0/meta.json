@@ -1,6 +1,7 @@
 {
   "name": "Wahoo",
   "version": "4.0.0",
+  "eval": "hce",
   "date": "2023-08-31",
   "year": 2023,
   "originalAuthors": [

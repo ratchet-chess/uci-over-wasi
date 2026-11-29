@@ -1,6 +1,7 @@
 {
   "name": "Rustic Alpha",
   "version": "3.0.0",
+  "eval": "hce",
   "date": "2021-06-18",
   "year": 2021,
   "originalAuthors": [

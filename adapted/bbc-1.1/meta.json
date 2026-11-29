@@ -1,6 +1,7 @@
 {
   "name": "BBC",
   "version": "1.1",
+  "eval": "hce",
   "date": "2020-09-29",
   "year": 2020,
   "originalAuthors": [

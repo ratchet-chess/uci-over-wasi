@@ -1,6 +1,7 @@
 {
   "name": "Caissa",
   "version": "2.0",
+  "eval": "nnue",
   "date": "2026-09-19",
   "year": 2026,
   "originalAuthors": [
@@ -10,6 +11,14 @@
   "originalLicenseNote": "Engine source under MIT; embeds the network eval-ml-8-152B-spsa.pnn from https://github.com/Witek902/Caissa-Nets (MIT, as its README states for every network file), trained on the engine's self-play games.",
   "upstreamTag": "2.0",
   "blurb": "Caissa 2.0 is the September 2026 release of Michał Witanowski's MIT-licensed C++ UCI chess engine, written from scratch since 2021 and trained on its own self-play games. It pairs magic bitboards, singular, double and triple extensions, ProbCut, razoring, null-move, late-move and history pruning, and pawn, non-pawn and continuation correction histories with an embedded NNUE of 32 king buckets, a 1536-wide pairwise accumulator and 8 output buckets. Adapted to UCI over WASI on the poll helper, with its net on the portable path that clang vectorizes to WebAssembly SIMD.",
+  "results": [
+    {
+      "where": "TCEC Season 27 Premier Division (Caissa 1.21.2)",
+      "result": "7th (of 8)",
+      "date": "2025-01",
+      "kind": "tournament"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the search on the UCI thread and Threads fixed to 1; built by hand with the flags of CMake's Final configuration; the net runs on the engine's portable path, vectorized by clang to 128-bit WebAssembly SIMD, with node counts equal to the native AVX2 build's; denormals are kept, where the native build flushes them; no Syzygy tablebases; Hash capped at 1024 MB.",
   "features": [
     {

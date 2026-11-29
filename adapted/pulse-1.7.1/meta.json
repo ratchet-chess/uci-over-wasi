@@ -1,6 +1,7 @@
 {
   "name": "Pulse",
   "version": "1.7.1",
+  "eval": "hce",
   "date": "2019-11-14",
   "year": 2019,
   "originalAuthors": [

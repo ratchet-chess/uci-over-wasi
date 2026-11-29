@@ -1,12 +1,14 @@
 {
   "name": "Marvin",
   "version": "6.3.0",
+  "eval": "nnue",
   "date": "2024-05-25",
   "year": 2024,
   "originalAuthors": [
     "Martin Danielsson"
   ],
   "originalLanguage": "C",
+  "originalLicenseNote": "Engine source under GPL-3.0-or-later; embeds the NNUE weights committed in its own repository.",
   "upstreamTag": "v6.3.0",
   "cpwPage": "Marvin",
   "blurb": "Marvin 6.3.0 is an open-source C UCI and XBoard chess engine by Martin Danielsson, rewritten and open-sourced in 2017 after an earlier closed-source line from 2002 to 2005. It embeds an incrementally updated 768 -> 1024x2 -> 1 NNUE network backed by an evaluation cache and pairs it with plain magic bitboards, ProbCut, singular extensions, razoring, and countermove/follow-up history pruning. Adapted to UCI over WASI on the poll helper using WebAssembly exception handling for search abort via setjmp/longjmp.",

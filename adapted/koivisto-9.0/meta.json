@@ -1,6 +1,7 @@
 {
   "name": "Koivisto",
   "version": "9.0",
+  "eval": "nnue",
   "date": "2023-01-15",
   "year": 2023,
   "originalAuthors": [
@@ -12,6 +13,20 @@
   "upstreamTag": "v9.0",
   "cpwPage": "Koivisto",
   "blurb": "Koivisto 9.0 is the January 2023 release of Kim Kåhre and Finn Eggers' GPL C++ UCI chess engine, first released in 2020 and on its own NNUE since version 5.0. It pairs singular extensions with multi-cut, ProbCut, razoring, reverse futility and null-move pruning that both weigh the opponent's threats, late-move, history and SEE pruning, internal iterative reductions, and capture, threat, counter-move and follow-up histories with an embedded NNUE of 16 horizontally mirrored king buckets, a 512-wide ReLU layer and one output. Adapted to UCI over WASI on the poll helper, its SSE2 net code compiled to WebAssembly SIMD through SIMDe.",
+  "results": [
+    {
+      "where": "TCEC Season 24 Premier Division (Koivisto 9.2)",
+      "result": "7th (20.5/56)",
+      "date": "2023-04",
+      "kind": "tournament"
+    },
+    {
+      "where": "TCEC Season 22 League 1 (earlier Koivisto)",
+      "result": "3rd",
+      "date": "2022-03",
+      "kind": "tournament"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper, with the search run on the UCI thread and Threads fixed to 1; built by hand with the makefile's flags; the engine's SSE2 path compiled through SIMDe to 128-bit WebAssembly SIMD, with node counts equal to the native AVX2 build's (its SSE2 build searches the same nodes); the one throw, which nothing catches, ends the module by abort; no Syzygy tablebases; Hash capped at 1024 MB.",
   "features": [
     {

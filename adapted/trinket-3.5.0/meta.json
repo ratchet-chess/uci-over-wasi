@@ -1,6 +1,7 @@
 {
   "name": "Trinket",
   "version": "3.5.0",
+  "eval": "hce",
   "date": "2024-07-24",
   "year": 2024,
   "originalAuthors": [
@@ -88,6 +89,12 @@
       "label": "Texel-Tuned Tapered Eval",
       "group": "Evaluation",
       "implementation": "Tapered piece weights and piece-square tables with tempo, mobility, rook files and passed pawns, tuned by Texel's method on lichess-big3-resolved."
+    },
+    {
+      "key": "Tapered_Eval",
+      "label": "Tapered Evaluation",
+      "group": "Evaluation",
+      "implementation": "Phase-blended middlegame and endgame piece-square tables with mobility, rook files, and passed pawns."
     }
   ]
 }

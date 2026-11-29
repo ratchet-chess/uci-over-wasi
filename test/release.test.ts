@@ -2,7 +2,16 @@
 // Copyright (c) 2026 the uci-over-wasi contributors. The license's text is in LICENSE.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { folderOfTag, latestTag, nextTag, sumOf } from "../tools/release.ts";
+import {
+  folderOfTag,
+  isMetaTag,
+  latestMetaTag,
+  latestTag,
+  metaRevisionOf,
+  nextMetaTag,
+  nextTag,
+  sumOf,
+} from "../tools/release.ts";
 
 const folders = new Set(["stockfish-19", "stash-15.3", "pawnocchio-2.0"]);
 
@@ -31,6 +40,25 @@ describe("latestTag and nextTag", () => {
     assert.equal(nextTag("stockfish-19", tags), "stockfish-19-r2");
     assert.equal(latestTag("pawnocchio-2.0", tags), undefined);
     assert.equal(nextTag("pawnocchio-2.0", tags), "pawnocchio-2.0");
+  });
+});
+
+describe("meta bundle tags", () => {
+  it("recognizes meta-r<N> tags from 1 and rejects invalid forms", () => {
+    assert.equal(isMetaTag("meta-r1"), true);
+    assert.equal(isMetaTag("meta-r12"), true);
+    assert.equal(metaRevisionOf("meta-r12"), 12);
+    assert.equal(isMetaTag("meta-r0"), false);
+    assert.equal(isMetaTag("meta-r01"), false);
+    assert.equal(isMetaTag("meta"), false);
+    assert.equal(isMetaTag("stockfish-10-r2"), false);
+  });
+
+  it("finds latest and next meta bundle tags numerically", () => {
+    assert.equal(latestMetaTag(["stockfish-10", "meta-r2", "meta-r10", "meta-r3"]), "meta-r10");
+    assert.equal(nextMetaTag(["stockfish-10", "meta-r2", "meta-r10"]), "meta-r11");
+    assert.equal(latestMetaTag(["stockfish-10"]), undefined);
+    assert.equal(nextMetaTag(["stockfish-10"]), "meta-r1");
   });
 });
 

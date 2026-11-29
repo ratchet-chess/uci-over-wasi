@@ -1,6 +1,8 @@
 {
   "name": "Glaurung",
   "version": "2.2",
+  "historical": true,
+  "eval": "hce",
   "date": "2008-12-20",
   "year": 2008,
   "originalAuthors": [
@@ -11,6 +13,32 @@
   "upstreamTag": "v2.2",
   "cpwPage": "Glaurung",
   "blurb": "Glaurung 2.2 is the December 2008 release of Tord Romstad's GPL-licensed C++ UCI chess engine, first released in 2004 and the forerunner of Stockfish, which Marco Costalba forked from Glaurung 2.1 in 2008. It pairs magic bitboards, PVS with null-move pruning, razoring, futility pruning and late-move reductions, internal iterative deepening at PV nodes, and check, single-reply, pawn-push and pawn-endgame extensions, with mate-killer, killer and history ordering and SEE, and a hand-crafted evaluation of mobility, king safety, passed pawns and its new space term, with pawn and material hash tables and a KPK bitbase. Adapted to UCI over WASI with its search's input on the poll helper.",
+  "results": [
+    {
+      "where": "CCT11 (ICC)",
+      "result": "7th–10th (5.5/9; 6th–9th post-Rybka DQ)",
+      "date": "2009-03",
+      "kind": "tournament"
+    },
+    {
+      "where": "7th IOPCCC (Łódź, Glaurung 2.1 era)",
+      "result": "1st (7.5/8)",
+      "date": "2008-06",
+      "kind": "tournament"
+    },
+    {
+      "where": "6th IOPCCC (Łódź, Glaurung 2-epsilon)",
+      "result": "1st (8.5/9)",
+      "date": "2007-07",
+      "kind": "tournament"
+    },
+    {
+      "where": "Chess960CWC (Mainz, Glaurung Mainz 2005)",
+      "result": "3rd (5/7)",
+      "date": "2005-08",
+      "kind": "tournament"
+    }
+  ],
   "fidelityNotes": "Single-threaded plain wasm32-wasip1 build on the C poll helper: the search already runs on the UCI thread, and its select and fgets poll and its wait for a ponder search's stop read through the helper; no helper threads are started and Threads is fixed to 1. Natively, Threads defaults to the machine's cores, so both builds are compared over a position file with one thread. A loop in its king-safety setup read one entry past its table; the native build turns off GCC's loop optimizations, and the module's loop stops one step early, which leaves the table the same. No opening book file; Hash capped at 1024 MB.",
   "features": [
     {

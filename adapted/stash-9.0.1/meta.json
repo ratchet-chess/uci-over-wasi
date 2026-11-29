@@ -1,6 +1,7 @@
 {
   "name": "Stash",
   "version": "9.0.1",
+  "eval": "hce",
   "date": "2020-02-27",
   "year": 2020,
   "originalAuthors": [

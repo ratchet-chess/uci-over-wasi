@@ -1,6 +1,7 @@
 {
   "name": "Black Marlin",
   "version": "9.0",
+  "eval": "nnue",
   "date": "2024-02-28",
   "year": 2024,
   "originalAuthors": [

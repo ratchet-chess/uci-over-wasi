@@ -1,6 +1,7 @@
 {
   "name": "Velvet",
   "version": "8.1.1",
+  "eval": "nnue",
   "date": "2024-11-06",
   "year": 2024,
   "originalAuthors": [

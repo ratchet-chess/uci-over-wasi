@@ -1,6 +1,7 @@
 {
   "name": "Laser",
   "version": "1.7",
+  "eval": "hce",
   "date": "2019-02-06",
   "year": 2019,
   "originalAuthors": [
