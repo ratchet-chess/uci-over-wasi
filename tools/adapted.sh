@@ -76,6 +76,8 @@ dir=. bench_args=bench compare='' nodes='' go='' module='' gate=''
 
 case "$cmd" in
   fetch)
+    # a Go module cache from an earlier fetch is read-only, and rm cannot empty its folders
+    if [ -d "$work" ]; then chmod -R u+w "$work"; fi
     rm -rf "$work" && mkdir -p "$work/repo"
     git -C "$work/repo" init -q
     git -C "$work/repo" fetch -q --depth 1 "$url" "$commit"
