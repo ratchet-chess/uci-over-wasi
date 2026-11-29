@@ -1,9 +1,0 @@
-# Floyd 0.9, by Marcel van Kervinck. Its LICENSE is the 2-clause BSD License. The release has no tag: the commit is
-# "Preparation for releasing v0.9 [release]" on its v0.9 branch, whose tip changes only README.md and TODO.txt.
-url=https://github.com/kervinck/floyd
-commit=0b84203d2d5ed9010bedacbf3ebd74805ecf2ef0
-license=BSD-2-Clause
-module=floyd.wasm
-# Its bench searches each position for a fixed time, so the builds are compared over a position file.
-compare=positions
-go="depth 13"

@@ -1,8 +1,0 @@
-# Cinnamon 2.4, by Giuseppe Cannella. Its files and README name the GNU General Public License, version 3 or any
-# later version; its LICENSE file holds the text of the GNU Lesser General Public License, version 3.
-url=https://github.com/gekomad/Cinnamon
-commit=87c87344bb626f6f7c1de809ee1dcc28fe68cb16
-license=GPL-3.0-or-later
-module=cinnamon.wasm
-compare=positions
-go="depth 10"

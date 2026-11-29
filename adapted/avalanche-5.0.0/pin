@@ -1,7 +1,0 @@
-# Avalanche 5.0.0, by Yinuo Huang (SnowballSH). Its README states the GNU General Public License, version 3 only.
-url=https://github.com/SnowballSH/Avalanche
-commit=327405485fd943dbf0ccaac5539d3841d6e3e1a4
-license=GPL-3.0-only
-module=avalanche.wasm
-compare=bench
-nodes=16645617

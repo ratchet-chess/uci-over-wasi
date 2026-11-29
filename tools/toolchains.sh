@@ -1,15 +1,12 @@
 #!/bin/sh
-# The toolchains that build an adapted engine, as tools/toolchains.txt pins them.
+# The pinned toolchain, as tools/toolchains.txt pins it: wasi-sdk, which builds helper/echo.c.
 #
 #   tools/toolchains.sh fetch [name...]    downloads each archive and checks its sha256; the one step that needs network
-#   tools/toolchains.sh unpack [name...]   unpacks the archives: wasi-sdk/, rust/, rust-nightly/, go/, zig/ and zig-0.17/
-#   tools/toolchains.sh env                prints the settings that tools/adapted.sh gives a build
+#   tools/toolchains.sh unpack [name...]   unpacks the archives
+#   tools/toolchains.sh env                prints the setting that tools/echo.sh gives the build
 #
-# A name is wasi-sdk, rust, rust-nightly, go, zig or zig-0.17; with none, every toolchain. They go in $TOOLCHAINS,
-# default tmp/toolchains. rust-nightly is a dated nightly, for an engine that needs unstable features; a build puts it
-# on PATH from RUST_NIGHTLY. zig-0.17 is a second Zig, for an engine that the first one cannot build; a build puts it
-# on PATH from ZIG_0_17. An author with their own toolchains skips this script and sets WASI_SDK, and puts cargo, go or
-# zig on PATH.
+# A name is a first word of tools/toolchains.txt; with none, every toolchain. They go in $TOOLCHAINS, default
+# tmp/toolchains. An author with their own wasi-sdk skips this script and sets WASI_SDK.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 T=${TOOLCHAINS:-$here/tmp/toolchains}
@@ -59,9 +56,6 @@ case "$cmd" in
     ;;
   env)
     echo "export WASI_SDK=$T/wasi-sdk"
-    echo "export PATH=$T/rust/bin:$T/go/bin:$T/zig:\$PATH"
-    echo "export RUST_NIGHTLY=$T/rust-nightly"
-    echo "export ZIG_0_17=$T/zig-0.17"
     ;;
   *) sed -n '2,8p' "$0" >&2; exit 2 ;;
 esac

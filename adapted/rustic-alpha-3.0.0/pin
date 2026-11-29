@@ -1,9 +1,0 @@
-# Rustic Alpha 3.0.0, by Marcel Vanthoor. Its files state the GNU General Public License version 3, and none a
-# later version.
-url=https://codeberg.org/mvanthoor/rustic
-commit=806931225c7834f33f33ba07eadfe63912ba4fcf
-license=GPL-3.0-only
-module=rustic.wasm
-# It has no bench.
-compare=positions
-go="depth 7"

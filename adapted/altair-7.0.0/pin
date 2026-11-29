@@ -1,7 +1,0 @@
-# Altair 7.0.0, by Alexander Tian. Its LICENSE is the MIT License.
-url=https://github.com/Alex2262/AltairChessEngine
-commit=9b52e0e14963acf6409cc183fda01455d8059b7b
-license=MIT
-module=altair.wasm
-compare=bench
-nodes=8687679

@@ -1,7 +1,0 @@
-# Laser 1.7, by Jeffrey An and Michael An. Its files state the GPL, version 3 or any later version.
-url=https://github.com/jeffreyan11/laser-chess-engine
-commit=96bfbdba8d064442626e1bb23e02473a46559a2e
-license=GPL-3.0-or-later
-module=laser.wasm
-compare=bench
-nodes=2715181

@@ -1,8 +1,0 @@
-# Texel 1.12, by Peter Österlund. Its files state the GPL, version 3 or any later version.
-url=https://github.com/peterosterlund2/texel
-commit=bd5698c67f3c1841db623296cfd49d4a37abd5a3
-license=GPL-3.0-or-later
-module=texel.wasm
-# It has no bench.
-compare=positions
-go="depth 12"

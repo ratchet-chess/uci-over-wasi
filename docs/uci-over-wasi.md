@@ -227,7 +227,7 @@ memory never grows past its initial size.
 ### UCI options
 
 - **`Threads`** defaults to 1, if the engine has the option. Its maximum is 1 for a module without threads.
-- **`Hash`** has a maximum the module can allocate. The adapted engines in `adapted/` cap it at 1024 MB. A table size wraps at
+- **`Hash`** has a maximum the module can allocate. The adapted engines in wasi-adapted cap it at 1024 MB. A table size wraps at
   4096 MB in a 32-bit module, and an allocation can fail well below that.
 
 ## Part 2: the host

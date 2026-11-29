@@ -1,7 +1,0 @@
-# Clover 9.1, by Luca Metehau. Its files state the GPL, version 3 or any later version; the net is in its tree.
-url=https://github.com/lucametehau/CloverEngine
-commit=e647926a8f23b6b93f7f27c01cb6f686909ec482
-license=GPL-3.0-or-later
-module=clover.wasm
-compare=bench
-nodes=5182021

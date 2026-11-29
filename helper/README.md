@@ -4,6 +4,10 @@
 a module that meets it. The helper is one file per language, under the MIT License, so an engine under any
 license can link it.
 
+The engines this file names as examples are adapted in [wasi-adapted](https://github.com/ratchet-chess/wasi-adapted), one folder per engine and version. Its
+`tools/adapted.sh` builds and compares a folder, and `tools/positions.ts` and `tools/package.ts`, named below, are
+there too.
+
 ## Which engines need it
 
 | the engine | what the adapted engine needs |
@@ -48,7 +52,7 @@ return before it. Each file's header has the rules in full.
 6. **Remove every other thread start, or make it inline:** helper threads, a threaded hash clear, timers.
    A module built for threads keeps the search's helper threads above `Threads` 1 (§ Keeping threads).
 7. **Cap the options.** `Threads` has a maximum of 1 in a module without threads. `Hash` has a maximum the module can allocate; the
-   adapted engines in `adapted/` use 1024 MB.
+   adapted engines in wasi-adapted use 1024 MB.
 8. **Keep the patch small.** Put each edit under the language's guard for the target, with a comment that
    says why.
 
@@ -97,7 +101,7 @@ return before it. Each file's header has the rules in full.
 - **A net on x86 intrinsics.** wasi-sdk refuses `immintrin.h`, so the engine builds on its portable path, which
   `-msimd128` lets clang vectorize. Portable vector source, such as Rust's `std::simd`, compiles to 128-bit steps
   as written. For a faster net, compile the engine's SSE path through SIMDe, whose x86 headers lower to
-  `wasm_simd128.h` (Prune 4.0.1, Halogen 16, PlentyChess 8.0.0, Stockfish 19 in `adapted/`). Define the engine's
+  `wasm_simd128.h` (Prune 4.0.1, Halogen 16, PlentyChess 8.0.0, Stockfish 19). Define the engine's
   `__SSE*__` macros, and give the engine a shim header that includes SIMDe's `x86/sse4.1.h`, under each x86 header
   name it includes; SIMDe reads those macros only on an x86 target. Write the shims in
   `tmp/adapted/<folder>/shim/`, because `tools/package.ts` ships the copyright lines of the SIMDe headers they
