@@ -317,6 +317,39 @@ export async function runChecks(
     return "with Threads 2 and every spawn refused, a bestmove and then readyok";
   };
 
+  const hashResize = async (): Promise<string> => {
+    const run = await start();
+    const hashLine = run.lines.find((l) => /^option name Hash type spin\b/i.test(l.text));
+    if (!hashLine) {
+      await sendQuit(run);
+      return "skipped: no Hash spin option";
+    }
+    const minMatch = /\bmin\s+(\d+)/i.exec(hashLine.text);
+    const maxMatch = /\bmax\s+(\d+)/i.exec(hashLine.text);
+    const min = minMatch ? Number(minMatch[1]) : 1;
+    const max = maxMatch ? Number(maxMatch[1]) : 1024;
+    const clamp = (v: number) => Math.max(min, Math.min(max, v));
+    const size1 = clamp(64);
+    const size2 = clamp(128);
+    const size3 = clamp(16);
+
+    let from = run.lines.length;
+    run.send(`setoption name Hash value ${size1}`, "isready");
+    from = (await run.expect("readyok", START_MS, from)) + 1;
+    run.send("position startpos", "go depth 1");
+    from = (await run.expect("bestmove", START_MS, from)) + 1;
+
+    run.send(`setoption name Hash value ${size2}`, "isready");
+    from = (await run.expect("readyok", START_MS, from)) + 1;
+    run.send("position startpos", "go depth 1");
+    from = (await run.expect("bestmove", START_MS, from)) + 1;
+
+    run.send(`setoption name Hash value ${size3}`, "isready");
+    await run.expect("readyok", START_MS, from);
+    await sendQuit(run);
+    return `Hash ${size1} -> ${size2} -> ${size3} MB, with bestmove and readyok`;
+  };
+
   const crlf = async (): Promise<string> => {
     const cr = (...lines: string[]) => lines.map((l) => l + "\r");
     const run = spawnRun();
@@ -419,6 +452,7 @@ export async function runChecks(
       return "bestmove 0000 for `go infinite` and for a bare `go`, then readyok";
     },
 
+    "hash-resize": hashResize,
     crlf,
     threads,
     bench,
@@ -477,6 +511,9 @@ export async function runChecks(
       let at = open.send(...lines);
       const openMs = open.lines[await open.expect("bestmove", START_MS)]!.at - at;
       await sendQuit(open);
+      if (openMs < 400) {
+        throw new Error(`\`go movetime 1500\` with stdin open ended after ${Math.round(openMs)} ms (expected at least 400 ms; a book or ignored movetime hides the search)`);
+      }
       const run = spawnRun();
       at = run.send(...lines);
       run.end();
@@ -565,6 +602,23 @@ export async function runChecks(
       return `bestmove ${Math.round(run.lines[i]!.at - at)} ms after ponderhit; stop ends a ponder search`;
     },
 
+    async reuse() {
+      const run = await start();
+      run.send("position startpos", "go infinite");
+      await sleep(SEARCH_MS, signal);
+      if (run.find("bestmove") >= 0) throw new Error("`go infinite` printed a bestmove before `stop`");
+      run.send("stop");
+      const first = await run.expect("bestmove", HEAR_MS);
+      run.send("ucinewgame", "isready");
+      const ready = await run.expect("readyok", START_MS, first + 1);
+      run.send("position startpos moves e2e4", "go depth 1");
+      const second = await run.expect("bestmove", START_MS, ready + 1);
+      const move = replyToE4(run, second, "after `ucinewgame` the next position was lost");
+      await sendQuit(run);
+      return `stopped infinite search, ucinewgame, then reply ${move}`;
+    },
+
+    "hash-resize": hashResize,
     crlf,
     threads,
     bench,

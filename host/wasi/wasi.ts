@@ -660,23 +660,30 @@ export function wasiImports(input: Input, args: string[], write: (fd: number, by
    * microtask queue, which delivers no message.
    */
   const suspending = (queue: Queue): Record<string, Function> => {
-    const channel = new MessageChannel();
-    let resume: (() => void) | undefined;
-    channel.port1.onmessage = () => {
-      const r = resume;
-      resume = undefined;
-      r?.();
-    };
-    closeSuspend = () => {
-      channel.port1.onmessage = null;
-      channel.port1.close();
-      channel.port2.close();
-    };
+    const immediate = (globalThis as unknown as { setImmediate?: (f: () => void) => unknown }).setImmediate;
     /** one turn of the event loop: input that waits is delivered before this resolves */
-    const turn = () => new Promise<void>((resolve) => {
-      resume = resolve;
-      channel.port2.postMessage(0);
-    });
+    let turn: () => Promise<void>;
+    if (typeof immediate === "function") {
+      // under Bun/Node, MessageChannel drains without polling stdin; setImmediate runs after the I/O poll phase
+      turn = () => new Promise<void>((resolve) => immediate(resolve));
+    } else {
+      const channel = new MessageChannel();
+      let resume: (() => void) | undefined;
+      channel.port1.onmessage = () => {
+        const r = resume;
+        resume = undefined;
+        r?.();
+      };
+      closeSuspend = () => {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel.port2.close();
+      };
+      turn = () => new Promise<void>((resolve) => {
+        resume = resolve;
+        channel.port2.postMessage(0);
+      });
+    }
     let lastTurn = performance.now();
     return {
       fd_read: new jspi.Suspending!(async (fd: number, iovs: number, iovsLen: number, nread: number) => {

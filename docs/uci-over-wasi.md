@@ -448,18 +448,20 @@ and `host/wasi/check-browser.ts` runs it in a page, each session in a `host/wasi
   `tools/wasm-features.ts` prints them. That
   the operations are exact is not checked; § Form's proof is a node signature on two CPUs.
 - **For a polls module:** `stop`, `isready` and line order during a search; the end of input in each of
-  its cases; `quit`; and ponder.
+  its cases; `quit`; ponder; and reuse after `stop` and `ucinewgame`.
 - **For a deaf module:** a bounded search ends by itself, and the host keeps `stop` and an unbounded `go`
   away from it.
-- **For both:** a session whose lines each end with a carriage return and a line feed.
+- **For both:** `Hash` resizing (when the module advertises `Hash`), and a session whose lines each end with
+  a carriage return and a line feed.
 - **For a module that imports `thread-spawn` without requiring threads:** every check runs under a host that
   starts no thread, and one more check searches at `Threads` 2 there.
 - **`--threads <n>`** sets `Threads` in the checks of input during a search, under a host that starts threads.
+- **`--jspi`** runs each check on one thread through JavaScript Promise Integration (`Queue` and `runSuspending`).
 - **Not checked:** that `Threads` defaults to 1, that a module without threads caps it at 1, and that a module
   reads fd 0 from one thread at a time.
 
 ```sh
-bun tools/wasi-check.ts <module.wasm> [--threads <n>] [--bench <nodes>]
+bun tools/wasi-check.ts <module.wasm> [--threads <n>] [--jspi] [--bench <nodes>]
 ```
 
 No check exists yet for a host. A second host is checked by running modules that pass this check.
