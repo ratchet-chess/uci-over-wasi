@@ -305,6 +305,191 @@ int main(void) {
     assert.ok(elapsed >= 95 && elapsed < 1000, `budget ${elapsed} ms`);
   });
 
+  it("names the queen of a promotion the engine writes without a piece, and drops the piece under UCI_XBOARD_BARE_PROMOTION", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const source = (flags: string) => `
+#include <stdio.h>
+#include <string.h>
+#include "uci_xboard.h"
+
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockPromotion", "Test", UCI_XBOARD_SETBOARD | ${flags}, NULL });
+    char line[256];
+    int search = 0;
+    while (fgets(line, sizeof line, stdin)) {
+        line[strcspn(line, "\\r\\n")] = 0;
+        fprintf(stderr, "IN:%s\\n", line);
+        if (strcmp(line, "quit") == 0) break;
+        if (strcmp(line, "go") == 0) {
+            if (++search == 1) {
+                printf("1 900 0 10 a8 Kg7\\n");
+                printf("move a7a8\\n");
+            } else {
+                printf("move b7b8\\n");
+            }
+        }
+    }
+    return 0;
+}
+`;
+    const input = [
+      "uci",
+      "position fen 7k/P7/8/8/8/8/8/K7 w - - 0 1",
+      "go depth 1",
+      "position fen 7k/P7/8/8/8/8/1P6/K7 w - - 0 1 moves a7a8n h8g8 b2b4 g8f8 b4b5 f8e8 b5b6 e8d8 b6b7 d8e7",
+      "go depth 1",
+      "quit",
+      "",
+    ].join("\n");
+    for (const [flags, given] of [["0", "IN:a7a8n"], ["UCI_XBOARD_BARE_PROMOTION", "IN:a7a8"]] as const) {
+      let err = "";
+      let out = "";
+      const mod = new WebAssembly.Module(compileXboard("xb_promotion", source(flags)));
+      const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+        if (fd === 1) out += new TextDecoder().decode(bytes);
+        if (fd === 2) err += new TextDecoder().decode(bytes);
+      });
+      assert.equal(code, 0);
+      const lines = out.trim().split("\n");
+      assert.ok(lines.some((l) => l.startsWith("info depth 1 ") && l.endsWith(" pv a7a8q h8g7")), out);
+      // the second position leaves White a pawn on b7, which the engine moves to b8 with no piece
+      assert.deepEqual(lines.filter((l) => l.startsWith("bestmove")), ["bestmove a7a8q", "bestmove b7b8q"]);
+      assert.ok(err.split("\n").includes(given), err);
+    }
+  });
+
+  it("states the time left as level's base, and sends no sd before a search asks for a depth", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const wasm = compileXboard(
+      "xb_level",
+      `
+#include <stdio.h>
+#include <string.h>
+#include "uci_xboard.h"
+
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockLevel", "Test", UCI_XBOARD_SETBOARD, NULL });
+    char line[256];
+    while (fgets(line, sizeof line, stdin)) {
+        line[strcspn(line, "\\r\\n")] = 0;
+        fprintf(stderr, "IN:%s\\n", line);
+        if (strcmp(line, "quit") == 0) break;
+        if (strcmp(line, "go") == 0) printf("move e2e4\\n");
+    }
+    return 0;
+}
+`,
+    );
+    let err = "";
+    const mod = new WebAssembly.Module(wasm);
+    const input = [
+      "uci",
+      "position startpos",
+      "go wtime 10000 btime 9000 winc 100 binc 100",
+      "go wtime 120000 btime 120000 winc 1000 binc 1000",
+      "position startpos moves e2e4",
+      "go wtime 9000 btime 754 winc 100 binc 100",
+      "go wtime 9000 btime 90500 movestogo 12",
+      "quit",
+      "",
+    ].join("\n");
+    const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+      if (fd === 2) err += new TextDecoder().decode(bytes);
+    });
+    assert.equal(code, 0);
+    const inLines = err.trim().split("\n");
+    assert.deepEqual(
+      inLines.filter((l) => /^IN:(level|time|otim) /.test(l)),
+      [
+        "IN:level 0 0:10 0", "IN:time 1000", "IN:otim 900",
+        "IN:level 0 2 1", "IN:time 12000", "IN:otim 12000",
+        "IN:level 0 0:01 0", "IN:time 75", "IN:otim 900",
+        "IN:level 12 1:30 0", "IN:time 9050", "IN:otim 900",
+      ],
+    );
+    assert.deepEqual(inLines.filter((l) => l.startsWith("IN:sd ") || l.startsWith("IN:depth ")), []);
+  });
+
+  it("hears a refusal of sd after prompts on its line, and gives depth N before the go", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const wasm = compileXboard(
+      "xb_prompt",
+      `
+#include <stdio.h>
+#include <string.h>
+#include "uci_xboard.h"
+
+/* reads words, as GNU Chess's protocol 1 loop does, and prompts for a command's numbers with no newline */
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockPrompt", "Test", UCI_XBOARD_SETBOARD, NULL });
+    char s[80];
+    int depth = 0, n;
+    while (scanf("%79s", s) == 1) {
+        if (strcmp(s, "quit") == 0) break;
+        if (strcmp(s, "level") == 0) { printf("Enter #moves #minutes: "); scanf("%d %d", &n, &n); }
+        else if (strcmp(s, "sd") == 0) printf("Illegal move: %s\\n", s);
+        else if (strcmp(s, "depth") == 0) { printf("depth= "); scanf("%d", &depth); printf("\\n"); }
+        else if (strcmp(s, "go") == 0) printf("1. ... %s\\n", depth == 3 ? "e2e4" : "h2h3");
+    }
+    return 0;
+}
+`,
+    );
+    let out = "";
+    const mod = new WebAssembly.Module(wasm);
+    const input = ["uci", "position startpos", "go depth 3", "quit", ""].join("\n");
+    const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+      if (fd === 1) out += new TextDecoder().decode(bytes);
+    });
+    assert.equal(code, 0);
+    assert.ok(out.split("\n").includes("bestmove e2e4"), out);
+  });
+
+  it("gives a depth as depth N, and never sd, under UCI_XBOARD_DEPTH", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const wasm = compileXboard(
+      "xb_depth",
+      `
+#include <stdio.h>
+#include <string.h>
+#include "uci_xboard.h"
+
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockDepth", "Test", UCI_XBOARD_SETBOARD | UCI_XBOARD_DEPTH, NULL });
+    char line[256];
+    while (fgets(line, sizeof line, stdin)) {
+        line[strcspn(line, "\\r\\n")] = 0;
+        fprintf(stderr, "IN:%s\\n", line);
+        if (strcmp(line, "quit") == 0) break;
+        if (strcmp(line, "go") == 0) printf("move e2e4\\n");
+    }
+    return 0;
+}
+`,
+    );
+    let err = "";
+    const mod = new WebAssembly.Module(wasm);
+    const input = ["uci", "position startpos", "go depth 3", "position startpos", "go movetime 50", "quit", ""].join("\n");
+    const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+      if (fd === 2) err += new TextDecoder().decode(bytes);
+    });
+    assert.equal(code, 0);
+    const inLines = err.trim().split("\n");
+    assert.deepEqual(inLines.filter((l) => /^IN:(sd|depth) /.test(l)), ["IN:depth 3", "IN:depth 99"]);
+  });
+
   it("hears vprintf, rejects the debug feature, and hears stderr under UCI_XBOARD_STDERR", (t) => {
     if (!HAS_CLANG) {
       t.skip("requires wasi-sdk");
@@ -352,7 +537,7 @@ int main(void) {
     });
     assert.equal(code, 0);
     const lines = out.trim().split("\n");
-    // the first go's sd is refused on stderr, so the second go sends depth 1, whose move ends that search
-    assert.deepEqual(lines.filter((l) => l.startsWith("bestmove")), ["bestmove h2h3", "bestmove e2e4"]);
+    // the first go's sd is refused on stderr, so depth 1 reaches the engine before that go, and before the next
+    assert.deepEqual(lines.filter((l) => l.startsWith("bestmove")), ["bestmove e2e4", "bestmove e2e4"]);
   });
 });

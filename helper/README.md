@@ -229,8 +229,13 @@ module. `uci_xboard.h` has what the shim translates; it builds on the C helper, 
 4. **The engine needs a way to set a FEN,** a `setboard` command, and a thinking line that holds the whole
    search's node count whatever its speed. An engine that lacks either takes a small guarded edit (Phalanx XII).
 5. **Flag an engine that misreads XBoard's clock with `UCI_XBOARD_BUDGET`.** Old protocol 1 engines take
-   `level 0 M 0` as M minutes per move, or `time` in seconds (GNU Chess 3.1 and older). The shim then gives
+   `level 0 M 0` as M minutes per move, or `time` in seconds (GNU Chess 3.1 and older). GNU Chess 5.07 reads
+   `level`'s base as a fraction of a minute, and `time` as the clock of the side not to move. The shim then gives
    the engine no clock, and ends the search at the clock's share for the move, as it ends a movetime.
+6. **Flag an engine that reads a promotion only as bare coordinates with `UCI_XBOARD_BARE_PROMOTION`.** It
+   rejects `e7e8q`, so its board leaves the game's at the first promotion (GNU Chess 1987-12 and 1989-08).
+7. **Flag an engine that takes `depth N` and ignores `sd` without a word with `UCI_XBOARD_DEPTH`.** The shim
+   gives a depth as `sd N` until it hears a refusal, and such an engine gives none (GNU Chess 1987-12).
 
 What the adaptations so far taught:
 
@@ -243,6 +248,14 @@ What the adaptations so far taught:
   Clang also rejects GCC's `#if #system(unix)` assertion: guard it as `#if 1` in the module.
 - **Drive a protocol 1 engine's native build with `quit`, not the end of input.** Some spin on end of input.
 - **Some engines read only a six-field FEN.** Give their position file the move counters.
+- **Old engines write a promotion with no piece, and make a queen.** XBoard reads it that way, and so does the
+  shim (Fairy-Max 4.8j, GNU Chess 3.1 and older).
+- **Some engines plan a move from `level` alone and ignore `time`.** The shim's `level` states the time left, so
+  they plan from the clock as it stands (HoiChess 0.10.3, GNU Chess 4.0). Engines read its base in different
+  forms, minutes, minutes:seconds or a fraction of a minute: read the engine's `level`, and time its moves in a
+  clocked game, before you trust it. A move that takes a millisecond on a clock of seconds is a misread too.
+- **A protocol 1 engine can keep an `sd` for every later search, `new` or not.** The shim sends `sd` only for a
+  depth, so a clocked search keeps the engine's own depth (MSCP 1.4).
 - **A root move order that the clock seeds varies the native build's node counts at a fixed depth.** Compare
   with a gate that seeds it with a constant, and keep the clock's seed in the module (Chenard).
 

@@ -46,6 +46,15 @@ static void add(Text *t, const char *s, size_t n)
     t->at[t->len] = '\0';
 }
 
+/* puts n bytes of s before the text */
+static void put_first(Text *t, const char *s, size_t n)
+{
+    size_t old = t->len;
+    add(t, s, n);
+    memmove(t->at + n, t->at, old);
+    memcpy(t->at, s, n);
+}
+
 static void cut(Text *t, size_t n)
 {
     memmove(t->at, t->at + n, t->len - n);
@@ -287,7 +296,6 @@ static char last_given[16]; /* the start of the last line the engine began to re
 static Text from_engine;    /* the engine's output that is not a whole line yet */
 
 /* what the engine declared, or showed */
-static int protocol2;   /* it sent a feature line, so it speaks protocol version 2 */
 static int setboard;    /* it takes setboard */
 static int usermove;    /* it wants usermove before each move */
 static int want_san;    /* it declared san=1, so it wants SAN moves on input */
@@ -389,7 +397,16 @@ static int uci_move(const char *token, int white, char out[6])
  */
 static int move_to_uci(const Board *b, const char *token, char out[6])
 {
-    if (uci_move(token, b->white, out)) return 1;
+    if (uci_move(token, b->white, out)) {
+        /* XBoard takes a pawn's move to the last rank with no piece as a queen's promotion; UCI names the piece */
+        int from = (out[1] - '1') * 8 + (out[0] - 'a');
+        if (!out[4] && pc_type(b->sq[from]) == 'P' && is_own_pc(b->sq[from], b->white)
+            && (out[3] == '1' || out[3] == '8')) {
+            out[4] = 'q';
+            out[5] = '\0';
+        }
+        return 1;
+    }
     char t[16];
     size_t n = strlen(token);
     if (n == 0 || n >= sizeof t) return 0;
@@ -418,6 +435,7 @@ static int move_to_uci(const Board *b, const char *token, char out[6])
     if (is_file(*p)) want_f = *p++ - 'a';
     if (is_rank(*p)) want_r = *p++ - '1';
     if (*p) return 0;
+    if (piece == 'P' && !promo && (to / 8 == 0 || to / 8 == 7)) promo = 'q';
     for (int from = 0; from < 64; from++) {
         char c = b->sq[from];
         if (!is_own_pc(c, b->white) || pc_type(c) != piece) continue;
@@ -532,7 +550,6 @@ static void end_search(const char *move)
 /* acts on the pairs of a feature line, and answers each with accepted or rejected */
 static void features(const char *p)
 {
-    protocol2 = 1;
     while (*p) {
         while (*p == ' ') p++;
         const char *key = p;
@@ -591,6 +608,16 @@ static int thinking(const char *p)
     return 1;
 }
 
+/* a line that refuses the engine's last input: `Error ...`, or `Illegal move` after prompts with no newline */
+static int refusal(const char *p)
+{
+    if (strncasecmp(p, "error", 5) == 0) return 1;
+    for (; *p; p++) {
+        if (strncasecmp(p, "illegal move", 12) == 0) return 1;
+    }
+    return 0;
+}
+
 static void engine_line(const char *line)
 {
     char rewritten[2048];
@@ -611,7 +638,13 @@ static void engine_line(const char *line)
         features(p + 8);
         return;
     }
-    if (strncasecmp(p, "illegal move", 12) == 0 || strncasecmp(p, "error", 5) == 0) {
+    if (refusal(p)) {
+        /* it refused `sd N` and has not read the next line yet, so `depth N` goes first */
+        if (strncmp(last_given, "sd ", 3) == 0 && !sd_refused && !mid_line) {
+            char depth[32];
+            int n = snprintf(depth, sizeof depth, "depth %lld\n", strtoll(last_given + 3, NULL, 10));
+            put_first(&to_engine, depth, (size_t)n);
+        }
         if (strncmp(last_given, "sd ", 3) == 0) sd_refused = 1;
         return;
     }
@@ -720,6 +753,7 @@ static void set_position(const char *p)
     while (word(&p, w, sizeof w)) {
         char mv[16];
         if (use_san) uci_to_san(&root_board, w, mv);
+        else if (engine && (engine->flags & UCI_XBOARD_BARE_PROMOTION)) snprintf(mv, sizeof mv, "%.4s", w);
         else snprintf(mv, sizeof mv, "%s", w);
         if (usermove) queue("usermove %s", mv);
         else queue("%s", mv);
@@ -775,7 +809,10 @@ static void go(const char *p)
     }
     if (clock) {
         if (opp < 0) opp = own;
-        queue("level %lld %lld %lld", movestogo, own / 60000 + 1, inc / 1000);
+        /* the base as protocol 2 writes it, minutes or minutes:seconds, and at least a second */
+        long long s = own / 1000 > 0 ? own / 1000 : 1;
+        if (s % 60 == 0) queue("level %lld %lld %lld", movestogo, s / 60, inc / 1000);
+        else queue("level %lld %lld:%02lld %lld", movestogo, s / 60, s % 60, inc / 1000);
         queue("time %lld", own / 10);
         queue("otim %lld", opp / 10);
     } else {
@@ -785,7 +822,7 @@ static void go(const char *p)
         queue("otim 8640000");
     }
     long long d = depth > 0 ? depth : clock ? 0 : 99;
-    if (d) queue(sd_refused ? "depth %lld" : "sd %lld", d);
+    if (d) queue(sd_refused || (engine && (engine->flags & UCI_XBOARD_DEPTH)) ? "depth %lld" : "sd %lld", d);
     queue("go");
     unbounded = infinite || ponder || (!clock && !depth && !movetime);
     hold = infinite || ponder;
@@ -859,8 +896,6 @@ static ssize_t engine_read(void *cookie, char *buf, size_t size)
     for (;;) {
         if (to_engine.len) return give(buf, size);
         if (phase == STARTING) {
-            /* a protocol 1 engine shows whether it takes sd */
-            if (!protocol2) queue("sd 99");
             queue("easy");
             queue("post");
             phase = IDLE;

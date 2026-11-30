@@ -30,17 +30,20 @@
  *                 usermove before each move with that feature, and SAN on input when the engine declared `san=1`
  *                 or set UCI_XBOARD_SAN. The engine plays its move on its board, so a go after a search sends
  *                 these lines again.
- *   go            level, time and otim for a clock; sd N, or depth N where the engine refuses sd, for a depth;
- *                 then go. Without a clock, the clock is a day and the depth is 99. The shim ends a movetime
- *                 itself, and holds the move of a go infinite until stop. Under UCI_XBOARD_BUDGET a clock is
- *                 a day too, and the shim ends the search itself at a budget from the clock.
+ *   go            level, time and otim for a clock, the level's base being the time left, as minutes or
+ *                 minutes:seconds, and its increment whole seconds; sd N for a depth, or depth N once the engine
+ *                 refuses sd or under UCI_XBOARD_DEPTH; then go. Without a clock, the clock is a day and the
+ *                 depth is 99. The shim ends a movetime itself, and holds the move of a go infinite until stop.
+ *                 Under UCI_XBOARD_BUDGET a clock is a day too, and the shim ends the search itself at a budget
+ *                 from the clock.
  *   stop          ? during a search, as the poll's line; nothing between searches
  *   quit          quit, as at the end of input
  *
  * The engine's `move MOVE` or `N. ... MOVE` line becomes bestmove. Its thinking lines, `ply score time nodes pv`
  * with time in centiseconds and continuation lines that open with four spaces, become info lines; a score of
  * 100000 + N is mate in N. Moves in coordinates, long algebraic form such as Ng1-f3, castling as O-O, and SAN
- * become UCI moves, tracked across the shim's own board state; a PV ends at the first unrecognized token. Every
+ * become UCI moves, tracked across the shim's own board state; a pawn's move to the last rank with no piece is a
+ * queen's promotion, as XBoard takes it; a PV ends at the first unrecognized token. Every
  * other line is dropped. The shim accepts every feature but debug, whose lines it would drop.
  *
  * An engine that answers a command it refuses on stderr, such as `Error (unknown command): sd`, defines
@@ -74,6 +77,13 @@ enum {
      * the shim gives it a day on the clock and depth 99, and ends a clocked search itself, as it ends a movetime
      */
     UCI_XBOARD_BUDGET = 8,
+    /*
+     * the engine reads a promotion as bare coordinates, e7e8, and always makes a queen: the shim drops the piece
+     * from a move it gives the engine, so an underpromotion reaches it as a queen's
+     */
+    UCI_XBOARD_BARE_PROMOTION = 16,
+    /* the engine takes a depth as `depth N` and ignores sd without a word, so the shim never sends it sd */
+    UCI_XBOARD_DEPTH = 32,
 };
 
 /* what the shim knows of the engine before the engine says anything */
