@@ -23,10 +23,13 @@
  * The shim sends the engine `xboard` and `protover 2`, and reads its `feature` lines. An engine that sends none
  * is taken as protocol version 1. Then, for each UCI line:
  *
- *   uci           id name, id author and uciok, from the engine's myname feature or uci_xboard_engine
+ *   uci           id name, id author, `option name Hash` when the engine declared `memory=1`, and uciok
  *   isready       readyok: the engine has asked for its next line, so it has handled every earlier one
- *   position      new, force, then setboard FEN and the moves; usermove before each move with that feature.
- *                 The engine plays its move on its board, so a go after a search sends these lines again.
+ *   setoption     `Hash` to `memory N` when the engine declared `memory=1`
+ *   position      new, force, then setboard FEN (or protocol 1's edit under UCI_XBOARD_EDIT) and the moves;
+ *                 usermove before each move with that feature, and SAN on input when the engine declared `san=1`
+ *                 or set UCI_XBOARD_SAN. The engine plays its move on its board, so a go after a search sends
+ *                 these lines again.
  *   go            level, time and otim for a clock; sd N, or depth N where the engine refuses sd, for a depth;
  *                 then go. Without a clock, the clock is a day and the depth is 99. The shim ends a movetime
  *                 itself, and holds the move of a go infinite until stop.
@@ -35,8 +38,9 @@
  *
  * The engine's `move MOVE` or `N. ... MOVE` line becomes bestmove. Its thinking lines, `ply score time nodes pv`
  * with time in centiseconds and continuation lines that open with four spaces, become info lines; a score of
- * 100000 + N is mate in N. Moves in coordinates, in long algebraic form such as Ng1-f3, and castling as O-O
- * become UCI moves; a PV ends at the first move in another form, such as SAN. Every other line is dropped.
+ * 100000 + N is mate in N. Moves in coordinates, long algebraic form such as Ng1-f3, castling as O-O, and SAN
+ * become UCI moves, tracked across the shim's own board state; a PV ends at the first unrecognized token. Every
+ * other line is dropped.
  *
  * Link with uci_wasi.c, and compile the engine with -D_GNU_SOURCE where its libc needs it for fopencookie.
  *
@@ -56,6 +60,10 @@ extern "C" {
 enum {
     /* the engine has a setboard command though it declares no features, as a guarded edit can add one */
     UCI_XBOARD_SETBOARD = 1,
+    /* the engine has no setboard, so a FEN goes through XBoard protocol 1's edit command */
+    UCI_XBOARD_EDIT = 2,
+    /* the engine expects SAN moves on input though it declares no features (protocol 1) */
+    UCI_XBOARD_SAN = 4,
 };
 
 /* what the shim knows of the engine before the engine says anything */
