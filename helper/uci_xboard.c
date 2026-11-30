@@ -560,7 +560,8 @@ static void features(const char *p)
         else if (strcmp(k, "san") == 0) want_san = on;
         else if (strcmp(k, "memory") == 0) has_memory = on;
         else if (strcmp(k, "myname") == 0) snprintf(name, sizeof name, "%s", value);
-        queue("accepted %s", k);
+        /* debug output is lines the shim drops, and an engine may print part of one before a move */
+        queue(strcmp(k, "debug") == 0 ? "rejected %s" : "accepted %s", k);
     }
 }
 
@@ -762,6 +763,16 @@ static void go(const char *p)
     long long own = root_white ? wtime : btime, opp = root_white ? btime : wtime;
     long long inc = root_white ? winc : binc;
     int clock = own >= 0 && !infinite && !movetime;
+    int budget = clock && engine && (engine->flags & UCI_XBOARD_BUDGET);
+    if (budget) {
+        /* the clock's share for this move, as a movetime: a thirtieth when no movestogo, and the increment */
+        long long share = own / (movestogo > 0 ? movestogo : 30) + inc;
+        /* keep an eighth of the clock and 20 ms for the move to reach the GUI */
+        long long cap = own - own / 8 - 20;
+        movetime = share < cap ? share : cap;
+        if (movetime < 1) movetime = 1;
+        clock = 0;
+    }
     if (clock) {
         if (opp < 0) opp = own;
         queue("level %lld %lld %lld", movestogo, own / 60000 + 1, inc / 1000);
@@ -913,6 +924,11 @@ int uci_xboard_printf(const char *format, ...)
     int n = vfprintf(uci_xboard_out, format, ap);
     va_end(ap);
     return n;
+}
+
+int uci_xboard_vprintf(const char *format, va_list ap)
+{
+    return vfprintf(uci_xboard_out, format, ap);
 }
 
 int uci_xboard_scanf(const char *format, ...)

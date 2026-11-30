@@ -244,4 +244,115 @@ int main(void) {
     assert.ok(setIdx >= 0);
     assert.deepEqual(inLines.slice(setIdx + 1, setIdx + 6), ["IN:R1a4", "IN:Kg7", "IN:O-O", "IN:Kf7", "IN:e8=Q"]);
   });
+
+  it("ends a clocked search at a budget under UCI_XBOARD_BUDGET, giving the engine no clock", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const wasm = compileXboard(
+      "xb_budget",
+      `
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include "uci_xboard.h"
+
+static long long ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+}
+
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockBudget", "Test", UCI_XBOARD_SETBOARD | UCI_XBOARD_BUDGET, NULL });
+    char line[256];
+    while (fgets(line, sizeof line, stdin)) {
+        line[strcspn(line, "\\r\\n")] = 0;
+        fprintf(stderr, "IN:%s\\n", line);
+        if (strcmp(line, "quit") == 0) break;
+        if (strcmp(line, "go") == 0) {
+            long long t0 = ms();
+            while (!uci_xboard_poll()) {
+            }
+            fprintf(stderr, "ELAPSED:%lld\\n", ms() - t0);
+            if (fgets(line, sizeof line, stdin)) fprintf(stderr, "IN:%s", line);
+            printf("move e2e4\\n");
+        }
+    }
+    return 0;
+}
+`,
+    );
+
+    let err = "";
+    let out = "";
+    const mod = new WebAssembly.Module(wasm);
+    // no quit after go: a quit would stop the search; the end of input does not stop a bounded one
+    const input = ["uci", "position startpos", "go wtime 3000 btime 3000", ""].join("\n");
+    const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+      if (fd === 1) out += new TextDecoder().decode(bytes);
+      if (fd === 2) err += new TextDecoder().decode(bytes);
+    });
+    assert.equal(code, 0);
+    assert.ok(out.split("\n").includes("bestmove e2e4"));
+    const inLines = err.trim().split("\n");
+    const go = inLines.indexOf("IN:go");
+    assert.deepEqual(inLines.slice(go - 4, go), ["IN:level 0 1440 0", "IN:time 8640000", "IN:otim 8640000", "IN:sd 99"]);
+    assert.equal(inLines[go + 2], "IN:?");
+    // a thirtieth of 3000 ms
+    const elapsed = Number(inLines[go + 1].replace("ELAPSED:", ""));
+    assert.ok(elapsed >= 95 && elapsed < 1000, `budget ${elapsed} ms`);
+  });
+
+  it("hears vprintf, rejects the debug feature, and hears stderr under UCI_XBOARD_STDERR", (t) => {
+    if (!HAS_CLANG) {
+      t.skip("requires wasi-sdk");
+      return;
+    }
+    const wasm = compileXboard(
+      "xb_streams",
+      `
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#define UCI_XBOARD_STDERR
+#include "uci_xboard.h"
+
+static void say(const char *format, ...) {
+    va_list ap;
+    va_start(ap, format);
+    vprintf(format, ap);
+    va_end(ap);
+}
+
+int main(void) {
+    uci_xboard_start(&(uci_xboard_engine){ "MockStreams", "Test", UCI_XBOARD_SETBOARD, NULL });
+    char line[256];
+    int debug = 0;
+    printf("feature setboard=1 debug=1 done=1\\n");
+    while (fgets(line, sizeof line, stdin)) {
+        line[strcspn(line, "\\r\\n")] = 0;
+        if (strcmp(line, "quit") == 0) break;
+        if (strcmp(line, "accepted debug") == 0) debug = 1;
+        if (strncmp(line, "sd ", 3) == 0) fprintf(stderr, "Error (unknown command): sd\\n");
+        if (strcmp(line, "depth 1") == 0) say("move e2e4\\n");
+        if (strcmp(line, "go") == 0) say(debug ? "move a2a3\\n" : "move h2h3\\n");
+    }
+    return 0;
+}
+`,
+    );
+
+    let out = "";
+    const mod = new WebAssembly.Module(wasm);
+    const input = ["uci", "isready", "position startpos", "go depth 1", "isready", "position startpos", "go depth 1", "quit", ""].join("\n");
+    const code = runModule(mod, new Script(new TextEncoder().encode(input)), ["mock"], (fd, bytes) => {
+      if (fd === 1) out += new TextDecoder().decode(bytes);
+    });
+    assert.equal(code, 0);
+    const lines = out.trim().split("\n");
+    // the first go's sd is refused on stderr, so the second go sends depth 1, whose move ends that search
+    assert.deepEqual(lines.filter((l) => l.startsWith("bestmove")), ["bestmove h2h3", "bestmove e2e4"]);
+  });
 });

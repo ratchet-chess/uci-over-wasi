@@ -32,7 +32,8 @@
  *                 these lines again.
  *   go            level, time and otim for a clock; sd N, or depth N where the engine refuses sd, for a depth;
  *                 then go. Without a clock, the clock is a day and the depth is 99. The shim ends a movetime
- *                 itself, and holds the move of a go infinite until stop.
+ *                 itself, and holds the move of a go infinite until stop. Under UCI_XBOARD_BUDGET a clock is
+ *                 a day too, and the shim ends the search itself at a budget from the clock.
  *   stop          ? during a search, as the poll's line; nothing between searches
  *   quit          quit, as at the end of input
  *
@@ -40,7 +41,10 @@
  * with time in centiseconds and continuation lines that open with four spaces, become info lines; a score of
  * 100000 + N is mate in N. Moves in coordinates, long algebraic form such as Ng1-f3, castling as O-O, and SAN
  * become UCI moves, tracked across the shim's own board state; a PV ends at the first unrecognized token. Every
- * other line is dropped.
+ * other line is dropped. The shim accepts every feature but debug, whose lines it would drop.
+ *
+ * An engine that answers a command it refuses on stderr, such as `Error (unknown command): sd`, defines
+ * UCI_XBOARD_STDERR before it includes this header: its stderr then goes to the shim, which hears the refusal.
  *
  * Link with uci_wasi.c, and compile the engine with -D_GNU_SOURCE where its libc needs it for fopencookie.
  *
@@ -50,6 +54,7 @@
 #ifndef UCI_XBOARD_H
 #define UCI_XBOARD_H
 
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -64,6 +69,11 @@ enum {
     UCI_XBOARD_EDIT = 2,
     /* the engine expects SAN moves on input though it declares no features (protocol 1) */
     UCI_XBOARD_SAN = 4,
+    /*
+     * the engine misreads XBoard's clock (a protocol 1 level read as minutes per move, time read in seconds), so
+     * the shim gives it a day on the clock and depth 99, and ends a clocked search itself, as it ends a movetime
+     */
+    UCI_XBOARD_BUDGET = 8,
 };
 
 /* what the shim knows of the engine before the engine says anything */
@@ -92,6 +102,7 @@ int uci_xboard_poll(void);
 extern FILE *uci_xboard_in, *uci_xboard_out;
 
 int uci_xboard_printf(const char *format, ...);
+int uci_xboard_vprintf(const char *format, va_list ap);
 int uci_xboard_scanf(const char *format, ...);
 int uci_xboard_puts(const char *s);
 int uci_xboard_putchar(int c);
@@ -101,6 +112,7 @@ int uci_xboard_getchar(void);
 #undef stdin
 #undef stdout
 #undef printf
+#undef vprintf
 #undef scanf
 #undef puts
 #undef putchar
@@ -108,10 +120,15 @@ int uci_xboard_getchar(void);
 #define stdin uci_xboard_in
 #define stdout uci_xboard_out
 #define printf uci_xboard_printf
+#define vprintf uci_xboard_vprintf
 #define scanf uci_xboard_scanf
 #define puts uci_xboard_puts
 #define putchar uci_xboard_putchar
 #define getchar uci_xboard_getchar
+#ifdef UCI_XBOARD_STDERR
+#undef stderr
+#define stderr uci_xboard_out
+#endif
 #endif
 
 #ifdef __cplusplus

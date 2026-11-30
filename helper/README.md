@@ -228,6 +228,23 @@ module. `uci_xboard.h` has what the shim translates; it builds on the C helper, 
    result as the engine acts on input. Poll often, every thousand nodes or so: the shim ends a movetime at a poll.
 4. **The engine needs a way to set a FEN,** a `setboard` command, and a thinking line that holds the whole
    search's node count whatever its speed. An engine that lacks either takes a small guarded edit (Phalanx XII).
+5. **Flag an engine that misreads XBoard's clock with `UCI_XBOARD_BUDGET`.** Old protocol 1 engines take
+   `level 0 M 0` as M minutes per move, or `time` in seconds (GNU Chess 3.1 and older). The shim then gives
+   the engine no clock, and ends the search at the clock's share for the move, as it ends a movetime.
+
+What the adaptations so far taught:
+
+- **Every call that writes to stdout must reach the shim.** The header renames the stdio calls that write
+  to stdout without naming it. A call that escapes splits a line between the two streams, and the shim answers
+  `bestmove 0000` (Chenard's `vprintf`).
+- **An engine that answers a refusal on stderr defines `UCI_XBOARD_STDERR`,** or the shim never hears that it
+  refuses `sd` (Gullydeckel).
+- **Guard a native startup's `system()` call out of the module,** such as reading `/proc/cpuinfo`.
+  Clang also rejects GCC's `#if #system(unix)` assertion: guard it as `#if 1` in the module.
+- **Drive a protocol 1 engine's native build with `quit`, not the end of input.** Some spin on end of input.
+- **Some engines read only a six-field FEN.** Give their position file the move counters.
+- **A root move order that the clock seeds varies the native build's node counts at a fixed depth.** Compare
+  with a gate that seeds it with a constant, and keep the clock's seed in the module (Chenard).
 
 The native build stays the engine as released. `tools/positions.ts --xboard` drives it with the lines the shim
 sends, so the comparison crosses the shim.
