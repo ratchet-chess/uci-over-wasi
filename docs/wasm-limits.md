@@ -117,7 +117,7 @@ Each row is an edit that adapts an engine. An engine written for the target star
 
 ## Where the sizes are
 
-Published measurements for the Ratchet own engine are in [ratchet-hce](https://github.com/ratchet-chess/ratchet-hce):
+Published measurements for RatchetHCE are in [ratchet-hce](https://github.com/ratchet-chess/ratchet-hce):
 
 - **`results/browser.md`:** speed in each browser beside Bun and Node, cold start, clock step, and memory ceilings.
 - **`results/runtimes.md`:** speed across JavaScript runtimes and native `wasm2c` builds.
