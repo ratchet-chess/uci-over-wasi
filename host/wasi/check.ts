@@ -285,15 +285,19 @@ export async function runChecks(
 
   const bench = async (): Promise<string> => {
     if (!benchNodes) return "skipped: no --bench";
+    // each run's time from its start to its exit, which a caller reads to compare a module's speed with its native build
+    const ms: number[] = [];
     for (const open of [false, true]) {
+      const began = performance.now();
       const run = spawnRun(benchArgs);
       if (!open) run.end();
       await run.exit(BENCH_MS);
+      ms.push(Math.round(performance.now() - began));
       if (!benchPrintsNodes(run.output(), benchNodes)) {
         throw new Error(`no ${benchNodes} beside the word nodes in the bench output with stdin ${open ? "open" : "at its end"}: ${run.output().trim().split("\n").slice(-2).join(" | ")}`);
       }
     }
-    return `${benchNodes} nodes with stdin at its end and open`;
+    return `${benchNodes} nodes with stdin at its end and open, in ${ms[0]} ms and ${ms[1]} ms`;
   };
 
   const threads = async (): Promise<string> => {
