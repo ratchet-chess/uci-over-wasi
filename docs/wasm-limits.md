@@ -57,9 +57,12 @@ inputs, a relaxed operation gives a result that the runtime chooses, and a modul
 nodes on different CPUs. The 8-bit dot product is exact when its second operand's bytes are in [0, 127], as a
 net's clamped activations are. So a net with 8-bit layers gains from it, and one with 16-bit layers does not.
 
-**Relaxed SIMD is pending in Safari.** Safari 27.3, in beta on 2026-11-20, adds it; no released Safari has it. A
-module that declares `requires=relaxed-simd` is refused in Safari until that release. Chrome, Firefox, Node from
-21 and Bun have it on.
+**Safari has relaxed SIMD from 27.3.** An older Safari refuses a module that declares `requires=relaxed-simd`.
+Chrome, Firefox, Node from 21 and Bun have it on.
+
+**Safari 27.3 and Bun 1.4.5 get the 8-bit dot product wrong on ARM when one value is both its operands.** Their
+first tier is right; their optimizing tiers are not, even with every byte in [0, 127]. WebKit fixed it after 27.3
+(commit `fb7f5799d136`). Squaring a vector through the dot product is such a use.
 
 ## Limits that no edit removes
 
@@ -83,8 +86,8 @@ there, so it searches faster than under a runtime. It keeps every other limit, b
 module. Ratchet makes one only from its own modules (`docs/uci-over-wasi.md` § As a native executable).
 
 **Memory64 would lift the 4 GiB limit, and a module does not use it.** Memory64 gives a module 64-bit
-addresses. Chrome from 133, Firefox from 134 and Node from 24 have it on. Safari 27.3, in beta on 2026-11-20, adds it; no
-released Safari has it. A module stays 32-bit (`docs/uci-over-wasi.md` § Form). Memory64 also costs speed. A
+addresses. Chrome from 133, Firefox from 134, Safari from 27.3 and Node from 24 have it on. A module stays
+32-bit (`docs/uci-over-wasi.md` § Form). Memory64 also costs speed. A
 runtime removes most bounds checks on a 32-bit memory with guard pages. On a 64-bit memory it checks each
 access, so the same code runs slower (SpiderMonkey's blog, "Is Memory64 actually worth using?", 2025-01-15).
 A hash table above 4 GiB is the one gain, and a browser rarely gives a page that much.
